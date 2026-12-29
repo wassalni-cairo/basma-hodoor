@@ -378,7 +378,7 @@ async function api(request, env, url) {
     if (path === '/admin/place' && method === 'POST') {
       const b = body;
       if (!b.name || !b.gov || !isFinite(Number(b.lat)) || !isFinite(Number(b.lng))) return err('اكمل بيانات المكان');
-      const radius = Math.max(20, Math.min(3000, Number(b.radius) || 50));
+      const radius = Math.max(20, Math.min(3000, Number(b.radius) || 500));
       if (b.id) {
         await db.prepare('UPDATE places SET name=?,gov=?,kind=?,lat=?,lng=?,radius=?,coords_verified=? WHERE id=?').bind(b.name, b.gov, b.kind || 'محكمة', Number(b.lat), Number(b.lng), radius, b.coords_verified ? 1 : 0, b.id).run();
         return json({ ok: true, id: b.id });
