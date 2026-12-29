@@ -34,6 +34,19 @@ async function getSetting(db, key, dflt) {
   return row ? row.value : dflt;
 }
 
+function cairoHM(d) {
+  const t = d || new Date();
+  return new Intl.DateTimeFormat('en-GB', { timeZone: 'Africa/Cairo', hour: '2-digit', minute: '2-digit', hour12: false }).format(t);
+}
+function inWindow(hm, start, end) {
+  if (!start || !end || start === end) return true;
+  return start < end ? (hm >= start && hm < end) : (hm >= start || hm < end);
+}
+function cleanHM(v, dflt) {
+  const m = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(String(v == null ? '' : v).trim());
+  return m ? m[0] : dflt;
+}
+
 const PIN_SALT = 'basma-v1';
 const hashPin = (id, pin) => crypto.createHash('sha256').update(id + ':' + pin + ':' + PIN_SALT).digest('hex');
 
@@ -60,9 +73,10 @@ async function requireAdmin(env, url, body) {
 async function buildDaily(db, date) {
   const rows = (await db.prepare(`SELECT e.id, COALESCE(e.code,'') AS code, e.name, COALESCE(e.sector,'') AS sector, COALESCE(e.gov,'') AS gov,
       ds.status AS manual_status,
-      (SELECT p.name FROM attendance a JOIN places p ON p.id=a.place_id WHERE a.employee_id=e.id AND substr(a.ts,1,10)=? AND a.status='ok' ORDER BY a.ts LIMIT 1) AS auto_place
+      (SELECT p.name FROM attendance a JOIN places p ON p.id=a.place_id WHERE a.employee_id=e.id AND substr(a.ts,1,10)=? AND a.status='ok' ORDER BY a.ts LIMIT 1) AS auto_place,
+      (SELECT COALESCE(NULLIF(TRIM(COALESCE(a.work_note,'') || ' ' || COALESCE(a.work_task,'')),''),'') FROM attendance a WHERE a.employee_id=e.id AND substr(a.ts,1,10)=? AND a.status='ok' ORDER BY a.ts LIMIT 1) AS auto_note
     FROM employees e LEFT JOIN day_status ds ON ds.employee_id=e.id AND ds.date=?
-    WHERE e.active=1 ORDER BY e.code`).bind(date, date).all()).results || [];
+    WHERE e.active=1 ORDER BY e.code`).bind(date, date, date).all()).results || [];
   const order = ['المركزية', 'بحري', 'قبلي'];
   const colors = { 'المركزية': '#0d7c6a', 'بحري': '#1d4ed8', 'قبلي': '#b45309' };
   const groups = new Map(order.map((s) => [s, []]));
@@ -71,6 +85,7 @@ async function buildDaily(db, date) {
     const status = r.manual_status || r.auto_place || 'لم يتم الافادة';
     groups.get(sector).push({
       employee_id: r.id, code: r.code, name: r.name, gov: r.gov, status,
+      note: r.manual_status ? '' : (r.auto_note || ''),
       source: r.manual_status ? 'manual' : (r.auto_place ? 'auto' : 'none'),
     });
   }
@@ -131,11 +146,14 @@ async function api(request, env, url) {
   if (path === '/bootstrap' && method === 'GET') {
     const places = await db.prepare('SELECT id,name,gov,kind,lat,lng,radius FROM places WHERE active=1 ORDER BY gov,name').all();
     const employees = await db.prepare("SELECT id,name,place_id,COALESCE(code,'') AS code,COALESCE(sector,'') AS sector,COALESCE(gov,'') AS gov FROM employees WHERE active=1 ORDER BY code,name").all();
-    const ping = await getSetting(db, 'ping_minutes', '5');
+    const ping = await getSetting(db, 'ping_minutes', '1');
     const thr = await getSetting(db, 'face_threshold', '0.55');
+    const locS = await getSetting(db, 'loc_start', '09:00');
+    const locE = await getSetting(db, 'loc_end', '10:00');
     return json({
       places: places.results || [], employees: employees.results || [],
-      settings: { ping_minutes: Number(ping) || 5, face_threshold: Number(thr) || 0.55 },
+      settings: { ping_minutes: Number(ping) || 1, face_threshold: Number(thr) || 0.55, loc_start: locS, loc_end: locE, cairo_now: cairoHM() },
+      tasks: (await db.prepare('SELECT id,name FROM task_types WHERE active=1 ORDER BY sort,name').all()).results || [],
       demo: env.DEMO === '1', server_time: now(),
     });
   }
@@ -176,15 +194,17 @@ async function api(request, env, url) {
     else if (faceStatus !== 'match') { status = 'review'; note = 'مطابقة الوش مش متاحة — محتاج مراجعة'; }
 
     const id = uid();
-    await db.prepare('INSERT INTO attendance (id,employee_id,place_id,kind,ts,lat,lng,accuracy,distance,radius,selfie,thumb,face_distance,face_status,status,note) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
-      .bind(id, emp.id, place.id, b.kind === 'out' ? 'out' : 'in', now(), lat, lng, acc, distance, radius, b.selfie || null, b.thumb || null, faceDistance, faceStatus, status, note).run();
+    const workNote = b.work_note ? String(b.work_note).trim().slice(0, 500) : null;
+    const workTask = b.work_task ? String(b.work_task).trim().slice(0, 200) : null;
+    await db.prepare('INSERT INTO attendance (id,employee_id,place_id,kind,ts,lat,lng,accuracy,distance,radius,selfie,thumb,face_distance,face_status,status,note,work_note,work_task) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
+      .bind(id, emp.id, place.id, b.kind === 'out' ? 'out' : 'in', now(), lat, lng, acc, distance, radius, b.selfie || null, b.thumb || null, faceDistance, faceStatus, status, note, workNote, workTask).run();
     return json({ ok: status === 'ok', status, distance, radius, inside, note, record_id: id, ts: now(), place: place.name, employee: emp.name });
   }
 
   if (path === '/attendance' && method === 'GET') {
     const date = url.searchParams.get('date') || '';
     const empId = url.searchParams.get('employee_id') || '';
-    let sql = `SELECT a.id,a.employee_id,e.name AS employee_name,a.place_id,p.name AS place_name,p.gov,a.kind,a.ts,a.distance,a.radius,a.accuracy,a.face_distance,a.face_status,a.status,a.note,(a.thumb IS NOT NULL) AS has_photo
+    let sql = `SELECT a.id,a.employee_id,e.name AS employee_name,a.place_id,p.name AS place_name,p.gov,a.kind,a.ts,a.distance,a.radius,a.accuracy,a.face_distance,a.face_status,a.status,a.note,COALESCE(a.work_note,'') AS work_note,COALESCE(a.work_task,'') AS work_task,(a.thumb IS NOT NULL) AS has_photo
       FROM attendance a LEFT JOIN employees e ON e.id=a.employee_id LEFT JOIN places p ON p.id=a.place_id WHERE 1=1`;
     const args = [];
     if (date) { sql += ' AND substr(a.ts,1,10)=?'; args.push(date); }
@@ -201,6 +221,39 @@ async function api(request, env, url) {
     const parsed = dataUrlToBytes(row.d);
     if (!parsed) return err('صورة غير صالحة', 404);
     return new Response(parsed.bytes, { headers: { 'content-type': parsed.type, 'cache-control': 'private, max-age=600' } });
+  }
+
+  if (path.startsWith('/report/detailed') && method === 'GET') {
+    if (!(await requireAdmin(env, url, body))) return err('مفتاح الإدارة غلط', 401);
+    const q = (k, d) => url.searchParams.get(k) || d;
+    const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo' }).format(new Date());
+    const from = q('from', today), to = q('to', from);
+    const opts = {
+      from, to,
+      sector: q('sector', ''), employee_id: q('employee_id', ''), kind: q('kind', ''),
+      winStart: await getSetting(db, 'loc_start', '09:00'),
+      winEnd: await getSetting(db, 'loc_end', '10:00'),
+    };
+    const { buildRows, toXlsx, toPdf } = await import('./report.mjs');
+    const { rows } = await buildRows(db, opts);
+    if (path === '/report/detailed') return json({ rows, from, to, count: rows.length, window: { start: opts.winStart, end: opts.winEnd } });
+    const meta = {
+      from, to, winStart: opts.winStart, winEnd: opts.winEnd,
+      generatedAt: new Intl.DateTimeFormat('ar-EG', { timeZone: 'Africa/Cairo', dateStyle: 'short', timeStyle: 'short' }).format(new Date()),
+    };
+    if (path === '/report/detailed.xlsx') {
+      const buf = toXlsx(rows, meta);
+      return new Response(new Uint8Array(buf), { headers: {
+        'content-type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        'content-disposition': `attachment; filename="attendance-detail-${from}_${to}.xlsx"`, 'cache-control': 'no-store' } });
+    }
+    if (path === '/report/detailed.pdf') {
+      const buf = await toPdf(rows, meta);
+      return new Response(new Uint8Array(buf), { headers: {
+        'content-type': 'application/pdf',
+        'content-disposition': `attachment; filename="attendance-detail-${from}_${to}.pdf"`, 'cache-control': 'no-store' } });
+    }
+    return err('مش موجود', 404);
   }
 
   if (path === '/export.csv' && method === 'GET') {
@@ -236,16 +289,17 @@ async function api(request, env, url) {
     if (emp.pin_hash && hashPin(emp.id, String(b.pin || '')) !== emp.pin_hash) return err('كود الموظف غلط', 401);
     const place = b.place_id ? await db.prepare('SELECT * FROM places WHERE id=?').bind(b.place_id).first() : null;
     const existing = await db.prepare('SELECT id FROM shifts WHERE employee_id=? AND active=1').bind(emp.id).first();
-    const ping = Number(await getSetting(db, 'ping_minutes', '5'));
+    const ping = Number(await getSetting(db, 'ping_minutes', '1'));
     if (existing) return json({ shift_id: existing.id, resumed: true, ping_minutes: ping });
     const id = uid();
     await db.prepare('INSERT INTO shifts (id,employee_id,place_id,start_ts,last_ping_ts,ping_count,active) VALUES (?,?,?,?,?,0,1)')
       .bind(id, emp.id, place ? place.id : null, now(), now()).run();
-    if (place && isFinite(Number(b.lat))) {
+    const wS = await getSetting(db, 'loc_start', '09:00'), wE = await getSetting(db, 'loc_end', '10:00');
+    if (place && isFinite(Number(b.lat)) && inWindow(cairoHM(), wS, wE)) {
       const d = Math.round(hav(Number(b.lat), Number(b.lng), place.lat, place.lng));
       await db.prepare('INSERT INTO pings (id,shift_id,employee_id,ts,lat,lng,accuracy,distance,inside) VALUES (?,?,?,?,?,?,?,?,?)')
         .bind(uid(), id, emp.id, now(), Number(b.lat), Number(b.lng), Number(b.accuracy) || null, d, d <= place.radius ? 1 : 0).run();
-      await db.prepare('UPDATE shifts SET ping_count=1 WHERE id=?').bind(id).run();
+      await db.prepare('UPDATE shifts SET ping_count=1, last_ping_ts=? WHERE id=?').bind(now(), id).run();
     }
     return json({ shift_id: id, ping_minutes: ping });
   }
@@ -254,6 +308,8 @@ async function api(request, env, url) {
     const b = body || {};
     const shift = await db.prepare('SELECT s.*, p.lat AS p_lat, p.lng AS p_lng, p.radius AS p_radius FROM shifts s LEFT JOIN places p ON p.id=s.place_id WHERE s.id=? AND s.active=1').bind(b.shift_id).first();
     if (!shift) return err('الشيفت مش شغال', 404);
+    const winS = await getSetting(db, 'loc_start', '09:00'), winE = await getSetting(db, 'loc_end', '10:00');
+    if (!inWindow(cairoHM(), winS, winE)) return err(`التتبع متوقف دلوقتي — نافذة التتبع من ${winS} لـ ${winE} بتوقيت القاهرة`, 403);
     const lat = Number(b.lat), lng = Number(b.lng);
     if (!isFinite(lat) || !isFinite(lng)) return err('مفيش لوكيشن');
     let distance = null, inside = null;
@@ -264,7 +320,7 @@ async function api(request, env, url) {
     await db.prepare('INSERT INTO pings (id,shift_id,employee_id,ts,lat,lng,accuracy,distance,inside) VALUES (?,?,?,?,?,?,?,?,?)')
       .bind(uid(), shift.id, shift.employee_id, now(), lat, lng, Number(b.accuracy) || null, distance, inside == null ? null : inside ? 1 : 0).run();
     await db.prepare('UPDATE shifts SET last_ping_ts=?, ping_count=ping_count+1 WHERE id=?').bind(now(), shift.id).run();
-    return json({ ok: true, distance, inside, ping_minutes: Number(await getSetting(db, 'ping_minutes', '5')), ts: now() });
+    return json({ ok: true, distance, inside, ping_minutes: Number(await getSetting(db, 'ping_minutes', '1')), ts: now() });
   }
 
   if (path === '/shift/end' && method === 'POST') {
@@ -276,13 +332,13 @@ async function api(request, env, url) {
 
   if (path === '/shift/active' && method === 'GET') {
     const s = await db.prepare('SELECT s.id,s.start_ts,s.last_ping_ts,s.ping_count,p.name AS place_name FROM shifts s LEFT JOIN places p ON p.id=s.place_id WHERE s.employee_id=? AND s.active=1 ORDER BY s.start_ts DESC').bind(url.searchParams.get('employee_id')).first();
-    if (!s) return json({ shift: null, ping_minutes: Number(await getSetting(db, 'ping_minutes', '5')) });
-    return json({ shift: s, ping_minutes: Number(await getSetting(db, 'ping_minutes', '5')) });
+    if (!s) return json({ shift: null, ping_minutes: Number(await getSetting(db, 'ping_minutes', '1')) });
+    return json({ shift: s, ping_minutes: Number(await getSetting(db, 'ping_minutes', '1')) });
   }
 
   if (path === '/live' && method === 'GET') {
     if (!(await requireAdmin(env, url, body))) return err('مفتاح الإدارة غلط', 401);
-    const rows = await db.prepare(`SELECT s.id AS shift_id, s.employee_id, e.name AS employee, s.start_ts, s.last_ping_ts, s.ping_count,
+    const rows = await db.prepare(`SELECT s.id AS shift_id, s.employee_id, e.name AS employee, e.code, s.start_ts, s.last_ping_ts, s.ping_count,
         p.name AS place_name, p.gov, p.radius,
         (SELECT lat FROM pings WHERE shift_id=s.id ORDER BY ts DESC LIMIT 1) AS lat,
         (SELECT lng FROM pings WHERE shift_id=s.id ORDER BY ts DESC LIMIT 1) AS lng,
@@ -292,7 +348,8 @@ async function api(request, env, url) {
         (SELECT ts FROM pings WHERE shift_id=s.id ORDER BY ts DESC LIMIT 1) AS last_ts
       FROM shifts s JOIN employees e ON e.id=s.employee_id LEFT JOIN places p ON p.id=s.place_id
       WHERE s.active=1 ORDER BY e.name`).all();
-    return json({ shifts: rows.results || [], server_time: now() });
+    return json({ shifts: rows.results || [], server_time: now(), cairo_now: cairoHM(),
+      window: { start: await getSetting(db, 'loc_start', '09:00'), end: await getSetting(db, 'loc_end', '10:00') } });
   }
 
   if (path === '/trail' && method === 'GET') {
@@ -366,12 +423,51 @@ async function api(request, env, url) {
   if (path.startsWith('/admin/')) {
     if (!(await requireAdmin(env, url, body))) return err('مفتاح الإدارة غلط', 401);
 
+    if (path === '/admin/tasks' && method === 'POST') {
+      if (!(await requireAdmin(env, url, body))) return err('مفتاح الإدارة غلط', 401);
+      const b = body || {};
+      if (b.action === 'add') {
+        const name = String(b.name || '').trim().slice(0, 120);
+        if (!name) return err('اكتب اسم العمل');
+        const mx = await db.prepare('SELECT COALESCE(MAX(sort),0) AS m FROM task_types').first();
+        await db.prepare('INSERT INTO task_types (id,name,sort,active) VALUES (?,?,?,1)').bind(uid(), name, Number(mx.m) + 1).run();
+      } else if (b.action === 'rename') {
+        const name = String(b.name || '').trim().slice(0, 120);
+        if (!name || !b.id) return err('بيانات ناقصة');
+        await db.prepare('UPDATE task_types SET name=? WHERE id=?').bind(name, b.id).run();
+      } else if (b.action === 'delete') {
+        if (!b.id) return err('بيانات ناقصة');
+        await db.prepare('UPDATE task_types SET active=0 WHERE id=?').bind(b.id).run();
+      } else if (b.action === 'move') {
+        const list = (await db.prepare('SELECT id FROM task_types WHERE active=1 ORDER BY sort,id').all()).results || [];
+        const i = list.findIndex((x) => x.id === b.id);
+        const j = b.dir === 'up' ? i - 1 : i + 1;
+        if (i >= 0 && j >= 0 && j < list.length) {
+          const arr = list.slice();
+          const t = arr[i]; arr[i] = arr[j]; arr[j] = t;
+          for (let k = 0; k < arr.length; k++) await db.prepare('UPDATE task_types SET sort=? WHERE id=?').bind(k + 1, arr[k].id).run();
+        }
+      } else return err('action غير معروف');
+      const rows = await db.prepare('SELECT id,name,sort FROM task_types WHERE active=1 ORDER BY sort,name').all();
+      return json({ ok: true, tasks: rows.results || [] });
+    }
+
+    if (path === '/admin/attendance-note' && method === 'POST') {
+      if (!(await requireAdmin(env, url, body))) return err('مفتاح الإدارة غلط', 401);
+      const b = body || {};
+      if (!b.id) return err('مفيش سجل');
+      await db.prepare('UPDATE attendance SET work_note=?, work_task=? WHERE id=?')
+        .bind(String(b.work_note || '').trim().slice(0, 500) || null, String(b.work_task || '').trim().slice(0, 200) || null, b.id).run();
+      return json({ ok: true });
+    }
+
     if (path === '/admin/overview' && method === 'GET') {
       const places = await db.prepare('SELECT * FROM places WHERE active=1 ORDER BY gov,name').all();
       const employees = await db.prepare("SELECT id,name,phone,place_id,(photo IS NOT NULL) AS has_photo,created_at,COALESCE(code,'') AS code,COALESCE(sector,'') AS sector,COALESCE(gov,'') AS gov FROM employees WHERE active=1 ORDER BY code,name").all();
       return json({
         places: places.results || [], employees: employees.results || [],
-        settings: { ping_minutes: Number(await getSetting(db, 'ping_minutes', '5')), face_threshold: Number(await getSetting(db, 'face_threshold', '0.55')) },
+        tasks: (await db.prepare('SELECT id,name,sort FROM task_types WHERE active=1 ORDER BY sort,name').all()).results || [],
+        settings: { ping_minutes: Number(await getSetting(db, 'ping_minutes', '1')), face_threshold: Number(await getSetting(db, 'face_threshold', '0.55')), loc_start: await getSetting(db, 'loc_start', '09:00'), loc_end: await getSetting(db, 'loc_end', '10:00'), cairo_now: cairoHM() },
       });
     }
 
@@ -415,7 +511,9 @@ async function api(request, env, url) {
 
     if (path === '/admin/settings' && method === 'POST') {
       const b = body;
-      if (b.ping_minutes != null) await db.prepare('INSERT INTO settings (key,value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value').bind('ping_minutes', String(Math.max(1, Math.min(60, Number(b.ping_minutes) || 5)))).run();
+      if (b.ping_minutes != null) await db.prepare('INSERT INTO settings (key,value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value').bind('ping_minutes', String(Math.max(1, Math.min(60, Number(b.ping_minutes) || 1)))).run();
+      if (b.loc_start != null) await db.prepare('INSERT INTO settings (key,value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value').bind('loc_start', cleanHM(b.loc_start, '09:00')).run();
+      if (b.loc_end != null) await db.prepare('INSERT INTO settings (key,value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value').bind('loc_end', cleanHM(b.loc_end, '10:00')).run();
       if (b.face_threshold != null) await db.prepare('INSERT INTO settings (key,value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value').bind('face_threshold', String(Math.max(0.3, Math.min(0.75, Number(b.face_threshold) || 0.55)))).run();
       return json({ ok: true });
     }
