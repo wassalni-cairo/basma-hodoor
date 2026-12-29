@@ -1,0 +1,7 @@
+ALTER TABLE employees ADD COLUMN IF NOT EXISTS pin_hash TEXT;
+ALTER TABLE places ADD COLUMN IF NOT EXISTS coords_verified INTEGER NOT NULL DEFAULT 0;
+CREATE TABLE IF NOT EXISTS admin_sessions (
+  token TEXT PRIMARY KEY,
+  created_at TEXT NOT NULL,
+  expires_at TEXT NOT NULL
+);
