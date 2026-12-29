@@ -1,0 +1,17 @@
+{
+  "name": "basma-hodoor",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build-node.mjs",
+    "start": "node server/server.mjs",
+    "migrate": "node migrate.mjs --seed"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "pg": "^8.23.1"
+  }
+}
