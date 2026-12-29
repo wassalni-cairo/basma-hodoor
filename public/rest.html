@@ -2,7 +2,7 @@
 <div id="bootShell" style="max-width:520px;margin:40px auto;padding:22px 16px;text-align:center;font-family:system-ui,sans-serif;direction:rtl">
   <div style="font-size:34px">🔵</div>
   <h1 style="font-size:18px;margin:10px 0 6px">بيتم تشغيل السيرفر…</h1>
-  <p id="bootShellTxt" style="color:#666;font-size:14px;margin:0">ممكن ياخد لحد دقيقة أول مرة في اليوم. استنى شوية.</p>
+  <p id="bootShellTxt" style="color:#666;font-size:14px;margin:0">ممكن ياخد لحد دقيقة أول مرة في اليوم. سيب الصفحة مفتوحة — هتفتح لوحدها أول ما السيرفر يرد.</p>
   <button onclick="location.reload()" style="margin-top:16px;padding:12px 22px;border:0;border-radius:12px;background:#0d7c6a;color:#fff;font-size:15px">🔄 جرّب تاني</button>
 </div>
 <noscript><div style="max-width:520px;margin:40px auto;padding:22px 16px;text-align:center;direction:rtl;font-family:system-ui">
@@ -22,21 +22,17 @@ setTimeout(function(){
   try{
     var app=document.getElementById('app');
     var painted=app&&app.innerHTML&&app.innerHTML.length>200;
-    if(painted)return;
-    if(sessionStorage.getItem('basma_healed')==='1')return;
-    sessionStorage.setItem('basma_healed','1');
-    var done=false;
-    var go=function(){if(done)return;done=true;location.reload()};
-    if(navigator.serviceWorker&&navigator.serviceWorker.getRegistrations){
-      navigator.serviceWorker.getRegistrations().then(function(rs){
-        return Promise.all(rs.map(function(x){return x.unregister()}));
-      }).then(function(){
-        if(window.caches&&caches.keys)return caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k)}))});
-      }).then(go).catch(go);
-      setTimeout(go,3000);
-    }else{go()}
+    if(painted){try{sessionStorage.removeItem('basma_waiting')}catch(e){}return}
+    // ما نعملش أي reload ولا نلمس الـservice worker — بنوري حالة انتظار بس
+    var box=document.getElementById('bootShell');
+    if(box){
+      box.innerHTML='<div style="font-size:34px">⏳</div><h1 style="font-size:18px;margin:10px 0 6px">السيرفر لسه بيقوم</h1>'
+        +'<p style="color:#666;font-size:14px;margin:0 0 14px">أول فتح في اليوم ممكن ياخد لحد دقيقة. سيب الصفحة مفتوحة، هتفتح لوحدها أول ما السيرفر يرد.</p>'
+        +'<button onclick="location.reload()" style="padding:12px 22px;border:0;border-radius:12px;background:#0d7c6a;color:#fff;font-size:15px">🔄 إعادة المحاولة</button>';
+    }
+    try{sessionStorage.setItem('basma_waiting','1')}catch(e){}
   }catch(e){}
-},6000);
+},25000);
 </script>
 <header class="topbar">
   <div class="brand">
@@ -1228,7 +1224,9 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&S.shift&&
     if(el)el.textContent=`بنحاول نوصل للسيرفر… (${Math.round((Date.now()-t0)/1000)} ثانية)`;
   },1000);
   try{
-    S.boot=await api('/bootstrap',{timeout:75000});
+    window.__bootInFlight=true;
+    S.boot=await api('/bootstrap',{timeout:90000});
+    window.__bootInFlight=false;
     const empId=localStorage.getItem('basma_emp');
     S.emp=S.boot.employees.find(e=>e.id===empId)||null;
     S.adminKey=localStorage.getItem('basma_admin_token')||null;
@@ -1242,9 +1240,11 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&S.shift&&
     if(!location.hash)location.hash='#/';
     clearInterval(bootTimer);
     const bs=document.getElementById('bootShell'); if(bs)bs.remove();
+    try{sessionStorage.removeItem('basma_waiting')}catch(e){}
     render();
   }catch(e){
     clearInterval(bootTimer);
+    window.__bootInFlight=false;
     document.getElementById('app').innerHTML=`<div class="card" style="text-align:center;padding:22px 16px">
       <div style="font-size:34px;margin-bottom:8px">📴</div>
       <h1 style="font-size:17px;margin-bottom:6px">${e.network?'مفيش اتصال بالسيرفر':'السيرفر مش راضي يقوم'}</h1>
