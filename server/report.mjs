@@ -116,6 +116,7 @@ export function toXlsx(rows, meta) {
   ws['!autofilter'] = { ref: XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: aoa.length - 1, c: HEAD.length - 1 } }) };
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, 'الحضور التفصيلي');
+  wb.Workbook = { Views: [{ RTL: true }] };
   return XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' });
 }
 
