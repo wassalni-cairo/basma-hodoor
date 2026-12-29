@@ -1,0 +1,829 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0d7c6a">
+<title>بصمة الحضور</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+:root{
+  --bg:#f2f4f6;--card:#fff;--ink:#0f172a;--muted:#64748b;--line:#e5e8ee;
+  --brand:#0d7c6a;--brand-soft:#e6f4f0;--ok:#15803d;--ok-soft:#e7f6ec;
+  --warn:#b45309;--warn-soft:#fdf3e3;--bad:#b91c1c;--bad-soft:#fdeaea;
+  --r:18px;--shadow:0 1px 2px rgba(15,23,42,.05),0 10px 24px rgba(15,23,42,.06);
+}
+html,body{margin:0;padding:0;background:var(--bg);color:var(--ink)}
+body{font-family:'Cairo',system-ui,-apple-system,'Segoe UI',Tahoma,sans-serif;font-size:15px;line-height:1.6;
+  padding-bottom:calc(76px + env(safe-area-inset-bottom));min-height:100vh}
+a{color:var(--brand);text-decoration:none}
+button{font-family:inherit}
+.topbar{position:sticky;top:0;z-index:30;background:rgba(255,255,255,.92);backdrop-filter:blur(12px);
+  border-bottom:1px solid var(--line);padding:calc(10px + env(safe-area-inset-top)) 16px 10px;display:flex;align-items:center;gap:10px}
+.brand{display:flex;align-items:center;gap:9px;font-weight:800;font-size:17px;letter-spacing:-.2px}
+.brand .mark{width:34px;height:34px;border-radius:11px;background:linear-gradient(140deg,#0d7c6a,#12a389);
+  display:grid;place-items:center;color:#fff;box-shadow:0 4px 12px rgba(13,124,106,.3)}
+.brand .mark svg{width:20px;height:20px}
+.brand small{display:block;font-weight:600;font-size:11px;color:var(--muted);letter-spacing:0}
+.topbar .spacer{flex:1}
+.pill{font-size:12px;font-weight:700;padding:5px 10px;border-radius:999px;background:var(--brand-soft);color:var(--brand)}
+.wrap{max-width:640px;margin:0 auto;padding:16px 14px 24px}
+.wrap.wide{max-width:1080px}
+.card{background:var(--card);border-radius:var(--r);box-shadow:var(--shadow);padding:16px;margin-bottom:14px;border:1px solid rgba(15,23,42,.03)}
+.card.tight{padding:12px}
+h1{font-size:21px;margin:2px 0 4px;font-weight:800;letter-spacing:-.3px}
+h2{font-size:15px;margin:0;font-weight:800}
+.sub{color:var(--muted);font-size:13px;margin:0}
+.step{display:flex;align-items:center;gap:10px;margin-bottom:12px}
+.num{width:26px;height:26px;border-radius:9px;background:var(--brand-soft);color:var(--brand);font-weight:800;
+  display:grid;place-items:center;font-size:13px;flex:none}
+.step .num.done{background:var(--ok-soft);color:var(--ok)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;border:0;border-radius:14px;
+  padding:13px 18px;font-weight:700;font-size:15px;cursor:pointer;width:100%;background:var(--brand);color:#fff;
+  box-shadow:0 6px 16px rgba(13,124,106,.22);transition:transform .06s ease,opacity .15s}
+.btn:active{transform:scale(.985)}
+.btn:disabled{opacity:.45;box-shadow:none;cursor:not-allowed}
+.btn.ghost{background:#fff;color:var(--ink);border:1px solid var(--line);box-shadow:none}
+.btn.soft{background:var(--brand-soft);color:var(--brand);box-shadow:none}
+.btn.bad{background:#fff;color:var(--bad);border:1px solid #f3cccc;box-shadow:none}
+.btn.sm{padding:9px 12px;font-size:13px;border-radius:11px;width:auto}
+.row{display:flex;gap:8px}
+.row>*{flex:1}
+.field{margin-bottom:10px}
+.field label{display:block;font-size:12px;font-weight:700;color:var(--muted);margin-bottom:5px}
+input,select,textarea{width:100%;padding:12px 13px;border-radius:12px;border:1px solid var(--line);background:#fbfcfd;
+  font-family:inherit;font-size:15px;color:var(--ink)}
+input:focus,select:focus,textarea:focus{outline:2px solid rgba(13,124,106,.25);border-color:var(--brand)}
+.list{display:flex;flex-direction:column;gap:8px}
+.item{display:flex;align-items:center;gap:11px;padding:12px;border:1px solid var(--line);border-radius:14px;background:#fff;cursor:pointer}
+.item.sel{border-color:var(--brand);background:var(--brand-soft)}
+.item .ic{width:36px;height:36px;border-radius:11px;background:#f1f5f9;display:grid;place-items:center;flex:none;font-size:17px}
+.item .t{font-weight:700;font-size:14px;white-space:nowrap}
+.item .d{font-size:12px;color:var(--muted)}
+.item .go{margin-inline-start:auto;color:var(--muted);font-size:13px}
+.badge{white-space:nowrap;display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:700;padding:4px 9px;border-radius:999px;background:#f1f5f9;color:var(--muted)}
+.badge.ok{background:var(--ok-soft);color:var(--ok)}
+.badge.warn{background:var(--warn-soft);color:var(--warn)}
+.badge.bad{background:var(--bad-soft);color:var(--bad)}
+.badge.brand{background:var(--brand-soft);color:var(--brand)}
+.dist{font-size:26px;font-weight:800;letter-spacing:-.5px}
+.big{font-size:32px;font-weight:800;letter-spacing:-.6px;margin:0}
+.cam{position:relative;width:100%;aspect-ratio:1/1;border-radius:16px;overflow:hidden;background:#0f172a;display:grid;place-items:center}
+.cam video,.cam img{width:100%;height:100%;object-fit:cover;transform:scaleX(-1)}
+.cam .hint{position:absolute;inset:auto 0 0;padding:10px;text-align:center;color:#fff;font-size:12px;background:linear-gradient(transparent,rgba(0,0,0,.6))}
+.cam .frame{position:absolute;width:62%;height:70%;border:3px dashed rgba(255,255,255,.75);border-radius:50%}
+.empty{text-align:center;padding:26px 12px;color:var(--muted);font-size:13px}
+.empty .em{font-size:30px;display:block;margin-bottom:6px}
+.tabs{display:flex;gap:6px;overflow-x:auto;padding:4px;background:#e9edf1;border-radius:14px;margin-bottom:14px;scrollbar-width:none}
+.tabs::-webkit-scrollbar{display:none}
+.tab{flex:none;padding:9px 14px;border-radius:11px;border:0;background:transparent;font-weight:700;font-size:13px;color:var(--muted);cursor:pointer}
+.tab.on{background:#fff;color:var(--ink);box-shadow:0 1px 3px rgba(15,23,42,.12)}
+table{width:100%;min-width:0;border-collapse:collapse;font-size:13px}
+th{text-align:right;font-size:11px;color:var(--muted);font-weight:700;padding:8px 6px;border-bottom:1px solid var(--line);white-space:nowrap}
+td{padding:9px 6px;border-bottom:1px solid #f1f4f7;vertical-align:middle}
+tr:last-child td{border-bottom:0}
+.thumb{width:34px;height:34px;border-radius:9px;object-fit:cover;background:#eee}
+.banner{display:flex;gap:10px;align-items:flex-start;padding:12px;border-radius:14px;font-size:13px;line-height:1.55}
+.banner.info{background:var(--brand-soft);color:#0b5f52}
+.banner.warn{background:var(--warn-soft);color:#8a4a06}
+.banner.bad{background:var(--bad-soft);color:#8f1a1a}
+.banner.ok{background:var(--ok-soft);color:#14532d}
+.banner b{font-weight:800}
+.nav{position:fixed;inset:auto 0 0;z-index:40;background:rgba(255,255,255,.96);backdrop-filter:blur(12px);
+  border-top:1px solid var(--line);display:flex;padding:8px 8px calc(8px + env(safe-area-inset-bottom))}
+.nav a{flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;font-size:11px;font-weight:700;color:var(--muted);padding:5px 0;border-radius:12px}
+.nav a.on{color:var(--brand);background:var(--brand-soft)}
+.nav svg{width:21px;height:21px}
+.sheet{position:fixed;inset:0;z-index:60;background:rgba(15,23,42,.45);display:flex;align-items:flex-end;justify-content:center}
+.sheet .inner{background:#fff;width:100%;max-width:640px;border-radius:22px 22px 0 0;padding:18px 16px calc(18px + env(safe-area-inset-bottom));max-height:88vh;overflow:auto}
+.sheet h2{margin-bottom:10px}
+.map{height:360px;border-radius:16px;overflow:hidden;background:#e8eef2}
+.leaflet-popup-content{font-family:'Cairo',sans-serif;font-size:13px;margin:10px 12px}
+.mono{font-variant-numeric:tabular-nums;white-space:nowrap}
+.spin{width:16px;height:16px;border:2px solid rgba(255,255,255,.4);border-top-color:#fff;border-radius:50%;display:inline-block;animation:sp .7s linear infinite}
+@keyframes sp{to{transform:rotate(360deg)}}
+.small{font-size:12px;color:var(--muted)}
+.hr{height:1px;background:var(--line);margin:12px 0}
+.kv{display:flex;justify-content:space-between;gap:10px;padding:7px 0;font-size:13px;border-bottom:1px dashed #eef1f5}
+.kv:last-child{border-bottom:0}
+.kv b{font-weight:700}
+@media(max-width:520px){.ph{display:none!important}.badge{font-size:11px;padding:3px 7px}}
+@media(min-width:760px){body{font-size:15.5px}.wrap{padding-top:24px}}
+</style>
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <span class="mark"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 10a2 2 0 0 0-2 2c0 1.02-.1 2.51-.26 4"/><path d="M14 13.12c0 2.38 0 6.38-1 8.88"/><path d="M17.29 21.02c.12-.6.43-2.3.5-3.02"/><path d="M2 12a10 10 0 0 1 18-6"/><path d="M21.8 16c.2-2 .131-5.354 0-6"/><path d="M5 19.5C5.5 18 6 15 6 12a6 6 0 0 1 .34-2"/><path d="M8.65 22c.21-.66.45-1.32.57-2"/><path d="M9 6.8a6 6 0 0 1 9 5.2v2"/></svg></span>
+    <span>بصمة الحضور<small id="whoami">تسجيل حضور بالمكان والصورة</small></span>
+  </div>
+  <span class="spacer"></span>
+  <span class="pill" id="statusPill">جاهز</span>
+</header>
+<main id="app" class="wrap"></main>
+<nav class="nav" id="nav"></nav>
+<div id="sheet"></div>
+<script>
+/* ============ helpers ============ */
+const CAIRO='Africa/Cairo';
+const $=(s,r=document)=>r.querySelector(s);
+const esc=(s)=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmtT=(d)=>new Date(d).toLocaleTimeString('ar-EG',{timeZone:CAIRO,hour:'2-digit',minute:'2-digit'});
+const fmtD=(d)=>new Date(d).toLocaleDateString('ar-EG',{timeZone:CAIRO,weekday:'long',day:'numeric',month:'long'});
+const fmtShort=(d)=>new Date(d).toLocaleDateString('ar-EG',{timeZone:CAIRO,day:'2-digit',month:'2-digit',year:'numeric'});
+const todayISO=()=>new Date().toLocaleDateString('en-CA',{timeZone:CAIRO});
+const minsAgo=(iso)=>{if(!iso)return '—';const m=Math.round((Date.now()-new Date(iso).getTime())/60000);return m<=0?'دلوقتي':m<60?('من '+m+' دقيقة'):('من '+Math.round(m/60)+' ساعة')};
+const hav=(a,b,c,d)=>{const R=6371000,t=x=>x*Math.PI/180;const dLat=t(c-a),dLng=t(d-b);const s=Math.sin(dLat/2)**2+Math.cos(t(a))*Math.cos(t(c))*Math.sin(dLng/2)**2;return 2*R*Math.asin(Math.sqrt(s))};
+const statusPill=(t,cls='')=>{const p=$('#statusPill');if(p){p.textContent=t;p.className='pill '+cls}};
+
+async function api(path,{method='GET',body}={}){
+  const r=await fetch('/api'+path,{method,headers:body?{'content-type':'application/json'}:undefined,body:body?JSON.stringify(body):undefined});
+  let j={};try{j=await r.json()}catch(e){}
+  if(!r.ok)throw new Error(j.error||('خطأ '+r.status));
+  return j;
+}
+const S={boot:null,emp:null,place:null,pos:null,posAt:0,selfie:null,thumb:null,face:null,busy:false,
+  adminKey:null,adminTab:'log',records:[],overview:null,map:null,markers:[],trail:null,mapTimer:null,
+  shift:null,timer:null,pingTimer:null,lastPing:null,sheet:null,logDate:null};
+
+/* ============ routing ============ */
+function route(){const h=location.hash.replace(/^#/,'')||'/';const [p,q='']=h.split('?');return [p||'/',q]}
+function go(p){location.hash='#'+p}
+function qs(q){const o={};(q||'').split('&').filter(Boolean).forEach(kv=>{const [k,v]=kv.split('=');o[decodeURIComponent(k)]=decodeURIComponent(v||'')});return o}
+
+/* ============ camera ============ */
+let camStream=null;
+async function startCam(){
+  try{
+    if(camStream)return true;
+    camStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:900},height:{ideal:900}},audio:false});
+    const v=$('#cam'); if(v){v.srcObject=camStream;await v.play().catch(()=>{})}
+    return true;
+  }catch(e){return false}
+}
+function stopCam(){if(camStream){camStream.getTracks().forEach(t=>t.stop());camStream=null}}
+function snap(){
+  const v=$('#cam'); if(!v||!v.videoWidth)return null;
+  const size=640; const c=document.createElement('canvas'); c.width=size;c.height=size;
+  const ctx=c.getContext('2d'); const s=Math.min(v.videoWidth,v.videoHeight);
+  ctx.drawImage(v,(v.videoWidth-s)/2,(v.videoHeight-s)/2,s,s,0,0,size,size);
+  return c.toDataURL('image/jpeg',0.72);
+}
+function shrink(dataUrl,size=200,q=0.6){
+  return new Promise(res=>{const img=new Image();img.onload=()=>{const c=document.createElement('canvas');c.width=size;c.height=size;
+    const ctx=c.getContext('2d');const s=Math.min(img.width,img.height);
+    ctx.drawImage(img,(img.width-s)/2,(img.height-s)/2,s,s,0,0,size,size);res(c.toDataURL('image/jpeg',q))};img.src=dataUrl});
+}
+function fileToSquare(file,size=640,q=0.72){
+  return new Promise((res,rej)=>{const fr=new FileReader();fr.onload=()=>{const img=new Image();
+    img.onload=()=>{const c=document.createElement('canvas');c.width=size;c.height=size;const ctx=c.getContext('2d');
+      const s=Math.min(img.width,img.height);ctx.drawImage(img,(img.width-s)/2,(img.height-s)/2,s,s,0,0,size,size);
+      res(c.toDataURL('image/jpeg',q))};img.onerror=rej;img.src=fr.result};fr.onerror=rej;fr.readAsDataURL(file)});
+}
+
+/* ============ geolocation ============ */
+function getPos(){
+  return new Promise((res,rej)=>{
+    if(!navigator.geolocation)return rej(new Error('المتصفح مش بيدعم تحديد الموقع'));
+    navigator.geolocation.getCurrentPosition(
+      p=>res({lat:p.coords.latitude,lng:p.coords.longitude,accuracy:p.coords.accuracy}),
+      e=>{const m={1:'لازم تسمح للتطبيق بالوصول للوكيشن من إعدادات المتصفح',2:'اللوكيشن مش متاح دلوقتي — جرّب في مكان مفتوح',3:'خد وقت طويل في تحديد الموقع — جرّب تاني'};rej(new Error(m[e.code]||'تعذر تحديد الموقع'))},
+      {enableHighAccuracy:true,timeout:25000,maximumAge:0});
+  });
+}
+
+/* ============ face match ============ */
+const FACE_CDN='https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.15/dist/face-api.js';
+const MODEL_URI='https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.15/model';
+let faceState='idle';
+function loadScript(src){return new Promise((res,rej)=>{const s=document.createElement('script');s.src=src;s.onload=res;s.onerror=()=>rej(new Error('تعذر تحميل مكتبة التعرف على الوش'));document.head.appendChild(s)})}
+async function ensureFace(){
+  if(faceState==='ready')return true;
+  if(faceState==='loading'){for(let i=0;i<60&&faceState==='loading';i++)await new Promise(r=>setTimeout(r,500));return faceState==='ready'}
+  faceState='loading';
+  try{
+    if(!window.faceapi)await loadScript(FACE_CDN);
+    await faceapi.nets.tinyFaceDetector.loadFromUri(MODEL_URI);
+    await faceapi.nets.faceLandmark68TinyNet.loadFromUri(MODEL_URI);
+    await faceapi.nets.faceRecognitionNet.loadFromUri(MODEL_URI);
+    faceState='ready';return true;
+  }catch(e){faceState='failed';return false}
+}
+function loadImg(src){return new Promise((res,rej)=>{const i=new Image();i.crossOrigin='anonymous';i.onload=()=>res(i);i.onerror=rej;i.src=src})}
+async function descriptor(dataUrl){
+  const img=await loadImg(dataUrl);
+  const opts=new faceapi.TinyFaceDetectorOptions({inputSize:416,scoreThreshold:0.4});
+  let r=await faceapi.detectSingleFace(img,opts).withFaceLandmarks(true).withFaceDescriptor();
+  if(!r){
+    // some browsers/GPUs give broken webgl results — retry on cpu
+    try{
+      if(faceapi.tf&&faceapi.tf.getBackend()!=='cpu'){await faceapi.tf.setBackend('cpu');await faceapi.tf.ready();
+        r=await faceapi.detectSingleFace(img,opts).withFaceLandmarks(true).withFaceDescriptor();}
+    }catch(e){}
+  }
+  return r&&r.descriptor?Array.from(r.descriptor):null;
+}
+const vecDist=(a,b)=>{let s=0;for(let i=0;i<a.length;i++){const d=a[i]-b[i];s+=d*d}return Math.sqrt(s)};
+const fdKey=(id)=>'basma_fd_'+id;
+async function refDescriptor(empId){
+  try{const c=localStorage.getItem(fdKey(empId));if(c)return JSON.parse(c)}catch(e){}
+  const r=await api('/employee-photo?id='+encodeURIComponent(empId));
+  const d=await descriptor(r.photo);
+  if(d){try{localStorage.setItem(fdKey(empId),JSON.stringify(d))}catch(e){}}
+  return d;
+}
+async function checkFace(){
+  if(!S.selfie)return{status:'unknown',distance:null};
+  const ok=await ensureFace();
+  if(!ok)return{status:'unknown',distance:null};
+  const sd=await descriptor(S.selfie);
+  if(!sd)return{status:'noface',distance:null};
+  const rd=await refDescriptor(S.emp.id);
+  if(!rd)return{status:'unknown',distance:null};
+  const d=vecDist(sd,rd);
+  const thr=(S.boot&&S.boot.settings.face_threshold)||0.55;
+  return{status:d<=thr?'match':'mismatch',distance:d};
+}
+
+/* ============ attendance flow ============ */
+function homeView(){
+  const places=S.boot.places, emp=S.emp;
+  if(!emp)return pickEmployeeView();
+  const govs=[...new Set(places.map(p=>p.gov))];
+  const dist=S.pos&&S.place?Math.round(hav(S.pos.lat,S.pos.lng,S.place.lat,S.place.lng)):null;
+  const inside=dist!=null&&S.place?dist<=S.place.radius:null;
+  const canSubmit=S.place&&S.pos&&S.selfie&&!S.busy;
+  return `
+  <div class="card">
+    <div style="display:flex;align-items:center;gap:10px">
+      <div class="ic" style="width:42px;height:42px;border-radius:13px;background:var(--brand-soft);display:grid;place-items:center;font-weight:800;color:var(--brand)">${esc(emp.name.trim().charAt(0))}</div>
+      <div style="flex:1">
+        <h1 style="font-size:17px;margin:0">أهلاً ${esc(emp.name)}</h1>
+        <p class="sub">${fmtD(new Date())} · ${fmtT(new Date())}</p>
+      </div>
+      <button class="btn ghost sm" onclick="switchEmp()">تغيير</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="step"><span class="num ${S.place?'done':''}">١</span><h2>اختار المكان اللي انت فيه</h2></div>
+    ${S.place?`<div class="item sel" style="cursor:default">
+        <span class="ic">🏛️</span>
+        <div><div class="t">${esc(S.place.name)}</div><div class="d">${esc(S.place.gov)} · نطاق ${S.place.radius} متر</div></div>
+        <button class="btn ghost sm" onclick="openPlaces()">تغيير</button>
+      </div>`:
+      `<button class="btn soft" onclick="openPlaces()">اختار من ${places.length} مكان (${govs.length} محافظة)</button>`}
+  </div>
+
+  <div class="card">
+    <div class="step"><span class="num ${S.pos?'done':''}">٢</span><h2>حدد موقعك</h2></div>
+    ${S.pos?`
+      <div style="text-align:center;padding:6px 0 10px">
+        <div class="dist">${dist!=null?dist+' متر':'—'}</div>
+        <p class="sub">${dist!=null?(inside?'جوه نطاق المكان':'برّه نطاق المكان'):'اختار المكان الأول'}</p>
+        <div style="margin-top:8px">
+          ${dist==null?'':`<span class="badge ${inside?'ok':'bad'}">${inside?'✔ جوه النطاق':'✕ برّه النطاق — مسافة '+dist+' م'}</span>`}
+          <span class="badge">دقة ±${Math.round(S.pos.accuracy)} م</span>
+        </div>
+      </div>
+      <button class="btn ghost" onclick="refreshPos()">تحديث الموقع</button>
+      ${S.boot.demo?`<button class="btn soft" style="margin-top:8px" onclick="demoPos()">موقع تجريبي (وضع العرض)</button>`:''}
+    `:`
+      <p class="sub" style="margin-bottom:10px">هنجيب موقعك من المتصفح ونقيس المسافة للمكان. لازم تسمح بالوصول للوكيشن.</p>
+      <button class="btn" onclick="refreshPos()">📍 حدد موقعي دلوقتي</button>
+      ${S.boot.demo?`<button class="btn soft" style="margin-top:8px" onclick="demoPos()">موقع تجريبي (وضع العرض)</button>`:''}
+    `}
+    <div id="posMsg" style="margin-top:8px"></div>
+  </div>
+
+  <div class="card">
+    <div class="step"><span class="num ${S.selfie?'done':''}">٣</span><h2>خد سيلفي</h2></div>
+    ${S.selfie?`
+      <div class="cam"><img src="${S.selfie}" alt="سيلفي"></div>
+      <div class="row" style="margin-top:10px">
+        <button class="btn ghost" onclick="retake()">صورة تانية</button>
+      </div>
+    `:`
+      <div class="cam" id="camBox">
+        <video id="cam" autoplay playsinline muted></video>
+        <div class="frame"></div>
+        <div class="hint">خلّي وشك جوه الدايرة وفي نور كويس</div>
+      </div>
+      <div class="row" style="margin-top:10px">
+        <button class="btn" onclick="takePhoto()">📸 التقط</button>
+        <label class="btn ghost" style="margin:0;cursor:pointer">ارفع صورة<input type="file" accept="image/*" capture="user" style="display:none" onchange="uploadPhoto(this)"></label>
+      </div>
+      ${S.boot.demo?`<div class="row" style="margin-top:8px"><button class="btn soft" onclick="demoPhoto()">صورة الموظف (تجريبي)</button><button class="btn soft" onclick="demoOther()">صورة شخص تاني (تجريبي)</button></div>`:''}
+    `}
+  </div>
+
+  <button class="btn" id="submitBtn" onclick="submitAttendance()" ${canSubmit?'':'disabled'}>
+    ${S.busy?'<span class="spin"></span> جاري التسجيل…':'سجّل الحضور'}
+  </button>
+  <p class="small" style="text-align:center;margin-top:10px">التسجيل بيتم لو انت جوه النطاق وصورتك مطابقة لصورتك المسجلة.</p>
+  <div id="result" style="margin-top:12px"></div>`;
+}
+
+function pickEmployeeView(){
+  return `<div class="card"><h1>مين انت؟</h1><p class="sub" style="margin-bottom:12px">اختار اسمك مرة واحدة وهيفضل محفوظ على الجهاز.</p>
+  <div class="list">${S.boot.employees.map(e=>`<div class="item" onclick="setEmp('${e.id}')"><span class="ic">👤</span><div><div class="t">${esc(e.name)}</div></div><span class="go">›</span></div>`).join('')||'<div class="empty">مفيش موظفين مسجلين</div>'}</div></div>`;
+}
+
+function openPlaces(){
+  const places=S.boot.places;
+  const byGov={};places.forEach(p=>{(byGov[p.gov]=byGov[p.gov]||[]).push(p)});
+  const body=Object.keys(byGov).map(g=>`
+    <div style="margin-bottom:12px">
+      <div class="small" style="font-weight:800;color:var(--ink);margin-bottom:6px">${esc(g)}</div>
+      <div class="list">${byGov[g].map(p=>{
+        const d=S.pos?Math.round(hav(S.pos.lat,S.pos.lng,p.lat,p.lng)):null;
+        return `<div class="item ${S.place&&S.place.id===p.id?'sel':''}" onclick="pickPlace('${p.id}')">
+          <span class="ic">${p.kind==='قسم'?'🚔':'🏛️'}</span>
+          <div><div class="t">${esc(p.name)}</div><div class="d">${esc(p.kind)} · نطاق ${p.radius} م ${d!=null?'· '+d+' م منك':''}</div></div>
+          <span class="go">›</span></div>`}).join('')}</div>
+    </div>`).join('');
+  sheet(`<h2>اختار المكان</h2><p class="sub" style="margin-bottom:12px">${places.length} مكان في ${Object.keys(byGov).length} محافظة</p>${body}`);
+}
+function pickPlace(id){S.place=S.boot.places.find(p=>p.id===id);S.pos=null;closeSheet();render()}
+function switchEmp(){localStorage.removeItem('basma_emp');S.emp=null;S.selfie=null;stopCam();render()}
+function setEmp(id){S.emp=S.boot.employees.find(e=>e.id===id);localStorage.setItem('basma_emp',id);render()}
+
+async function refreshPos(){
+  const box=$('#posMsg'); if(box)box.innerHTML='<div class="small">⏳ جاري تحديد الموقع…</div>';
+  try{
+    const p=await getPos(); S.pos=p; S.posAt=Date.now(); render();
+  }catch(e){
+    if(box)box.innerHTML=`<div class="banner bad"><div><b>تعذر تحديد الموقع.</b><br>${esc(e.message)}</div></div>`;
+  }
+}
+async function takePhoto(){
+  const d=snap();
+  if(!d){alert('الكاميرا مش جاهزة — استنى لحظة أو ارفع صورة');return}
+  S.selfie=d; S.thumb=await shrink(d); stopCam(); render();
+}
+async function uploadPhoto(input){
+  const f=input.files&&input.files[0]; if(!f)return;
+  const d=await fileToSquare(f); S.selfie=d; S.thumb=await shrink(d); stopCam(); render();
+}
+function demoPos(){
+  if(!S.place){alert('اختار المكان الأول');return}
+  const jitter=()=> (Math.random()-0.5)*0.0009;
+  S.pos={lat:S.place.lat+jitter(),lng:S.place.lng+jitter(),accuracy:18};
+  S.posAt=Date.now(); render();
+}
+async function demoOther(){
+  const others=S.boot.employees.filter(e=>!S.emp||e.id!==S.emp.id);
+  if(!others.length){alert('مفيش موظف تاني');return}
+  try{
+    const r=await api('/employee-photo?id='+others[0].id);
+    S.selfie=r.photo; S.thumb=await shrink(r.photo); render();
+  }catch(e){alert('مفيش صورة')}
+}
+async function demoPhoto(){
+  if(!S.emp){alert('اختار الموظف الأول');return}
+  try{
+    const r=await api('/employee-photo?id='+S.emp.id);
+    S.selfie=r.photo; S.thumb=await shrink(r.photo); render();
+  }catch(e){alert('مفيش صورة تجريبية')}
+}
+function retake(){S.selfie=null;S.thumb=null;S.face=null;render()}
+
+async function submitAttendance(){
+  if(!S.place||!S.pos||!S.selfie)return;
+  S.busy=true;render();
+  const btn=$('#submitBtn');
+  try{
+    if(Date.now()-S.posAt>120000){S.pos=await getPos();S.posAt=Date.now()}
+    statusPill('بيتحقق…');
+    const face=await checkFace();
+    statusPill('بيسجل…');
+    const res=await api('/attendance',{method:'POST',body:{
+      employee_id:S.emp.id,place_id:S.place.id,kind:'in',
+      lat:S.pos.lat,lng:S.pos.lng,accuracy:S.pos.accuracy,
+      selfie:S.selfie,thumb:S.thumb,face_status:face.status,face_distance:face.distance}});
+    S.busy=false;S.face=face;
+    statusPill(res.ok?'تم التسجيل':'مرفوض',res.ok?'ok':'');
+    showResult(res,face);
+    S.selfie=null;S.thumb=null;
+  }catch(e){
+    S.busy=false;statusPill('خطأ');
+    const box=$('#result'); if(box)box.innerHTML=`<div class="banner bad"><div><b>مش قدرنا نسجل.</b><br>${esc(e.message)}</div></div>`;
+    render();
+  }
+}
+
+function showResult(res,face){
+  const ok=res.ok;
+  const faceTxt=face.status==='match'?'✔ الوش مطابق':face.status==='mismatch'?'✕ الوش مش مطابق':face.status==='noface'?'مفيش وش واضح في الصورة':'مطابقة الوجه مش متاحة';
+  const html=`
+  <div class="card" style="border:1px solid ${ok?'#bfe6cd':'#f2cccc'}">
+    <div style="text-align:center;padding:6px 0 10px">
+      <div style="font-size:44px;line-height:1">${ok?'✅':'⛔'}</div>
+      <h1 style="margin:6px 0 2px">${ok?'تم تسجيل الحضور':(res.status==='outside'?'مرفوض — انت برّه النطاق':'مرفوض')}</h1>
+      <p class="sub">${fmtT(res.ts)} · ${esc(res.place||S.place.name)}</p>
+    </div>
+    <div class="kv"><span>المسافة من المكان</span><b>${res.distance} متر (النطاق ${res.radius} م)</b></div>
+    <div class="kv"><span>الموقع</span><b>${res.inside?'جوه النطاق':'برّه النطاق'}</b></div>
+    <div class="kv"><span>مطابقة الصورة</span><b>${faceTxt}${face.distance!=null?' ('+face.distance.toFixed(2)+')':''}</b></div>
+    ${res.note?`<div class="kv"><span>ملاحظة</span><b>${esc(res.note)}</b></div>`:''}
+    <div class="hr"></div>
+    <button class="btn ghost" onclick="resetFlow()">تسجيل تاني</button>
+  </div>`;
+  $('#app').innerHTML=html+`<div class="card"><h2 style="margin-bottom:8px">خطوة كمان</h2><p class="sub" style="margin-bottom:10px">لو هتبدأ شيفت، شغّل التتبع عشان الإدارة تشوف موقعك طول الشيفت.</p><button class="btn soft" onclick="go('/shift')">ابدأ الشيفت وتبع الموقع</button></div>`;
+  window.scrollTo({top:0,behavior:'smooth'});
+}
+function resetFlow(){S.place=null;S.pos=null;S.selfie=null;S.thumb=null;S.face=null;statusPill('جاهز');render()}
+
+/* ============ shift + live tracking ============ */
+function shiftView(){
+  const emp=S.emp;
+  if(!emp)return pickEmployeeView();
+  const sh=S.shift;
+  return `
+  <div class="card">
+    <h1 style="margin-bottom:2px">${sh?'الشيفت شغال':'ابدأ شيفت'}</h1>
+    <p class="sub">${fmtD(new Date())} · ${esc(emp.name)}</p>
+  </div>
+  ${sh?`
+  <div class="card">
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:10px">
+      <div>
+        <p class="sub">بدأ ${fmtT(sh.start_ts)}</p>
+        <div class="big mono" id="shiftTimer">00:00:00</div>
+      </div>
+      <span class="badge ok">● التتبع شغال</span>
+    </div>
+    <div class="hr"></div>
+    <div class="kv"><span>المكان المرتبط</span><b>${esc(sh.place_name||'—')}</b></div>
+    <div class="kv"><span>آخر إرسال موقع</span><b id="lastPingTxt">${S.lastPing?fmtT(S.lastPing):fmtT(sh.last_ping_ts)}</b></div>
+    <div class="kv"><span>عدد النقاط المرسلة</span><b id="pingCount">${sh.ping_count||0}</b></div>
+    <div class="hr"></div>
+    <button class="btn" onclick="pingNow()">📍 ابعت موقعي دلوقتي</button>
+    <button class="btn bad" style="margin-top:8px" onclick="endShift()">أنهِ الشيفت ووقّف التتبع</button>
+  </div>
+  <div class="banner info"><div><b>شفافية التتبع:</b> موقعك بيتبعت كل ${S.boot.settings.ping_minutes} دقايق طول الشيفت بس. أول ما تنهي الشيفت أو تقفل الشيفت من عندك، التتبع بيقف ومفيش أي إرسال بعد كده.</div></div>
+  `:`
+  <div class="card">
+    <div class="step"><span class="num">١</span><h2>اختار مكان الشيفت</h2></div>
+    ${S.place?`<div class="item sel" style="cursor:default"><span class="ic">🏛️</span><div><div class="t">${esc(S.place.name)}</div><div class="d">${esc(S.place.gov)}</div></div><button class="btn ghost sm" onclick="openPlaces()">تغيير</button></div>`
+      :`<button class="btn soft" onclick="openPlaces()">اختار المكان</button>`}
+  </div>
+  <div class="card">
+    <div class="banner warn"><div><b>قبل ما تبدأ:</b> التطبيق هيبعت موقعك كل ${S.boot.settings.ping_minutes} دقايق طول الشيفت، عشان الإدارة تعرف انت فين. التتبع بيقف أول ما تنهي الشيفت. لو التطبيق مقفول، مفيش إرسال.</div></div>
+    <button class="btn" style="margin-top:12px" onclick="startShift()">▶ ابدأ الشيفت</button>
+  </div>`}
+  <div id="shiftMsg"></div>`;
+}
+
+async function startShift(){
+  const box=$('#shiftMsg');
+  try{
+    if(box)box.innerHTML='<div class="small">⏳ بنجيب موقعك…</div>';
+    const p=await getPos().catch(()=>null);
+    const r=await api('/shift/start',{method:'POST',body:{employee_id:S.emp.id,place_id:S.place?S.place.id:null,lat:p&&p.lat,lng:p&&p.lng,accuracy:p&&p.accuracy}});
+    S.shift={id:r.shift_id,start_ts:new Date().toISOString(),place_name:S.place?S.place.name:'',ping_count:p?1:0,last_ping_ts:new Date().toISOString()};
+    S.lastPing=Date.now();
+    schedulePings(r.ping_minutes||S.boot.settings.ping_minutes);
+    render();
+  }catch(e){if(box)box.innerHTML=`<div class="banner bad"><div>${esc(e.message)}</div></div>`}
+}
+function schedulePings(minutes){
+  if(S.pingTimer)clearInterval(S.pingTimer);
+  const ms=Math.max(1,Number(minutes)||5)*60000;
+  S.pingTimer=setInterval(()=>{if(document.hidden)return;pingNow(true)},ms);
+}
+async function pingNow(silent){
+  if(!S.shift)return;
+  const box=silent?null:$('#shiftMsg');
+  try{
+    const p=await getPos();
+    const r=await api('/shift/ping',{method:'POST',body:{shift_id:S.shift.id,lat:p.lat,lng:p.lng,accuracy:p.accuracy}});
+    S.lastPing=Date.now(); S.shift.ping_count=(S.shift.ping_count||0)+1; S.shift.last_ping_ts=new Date().toISOString();
+    const lt=$('#lastPingTxt'); if(lt)lt.textContent=fmtT(S.lastPing);
+    const pc=$('#pingCount'); if(pc)pc.textContent=S.shift.ping_count;
+    if(box)box.innerHTML=`<div class="banner ok"><div>تم إرسال الموقع${r.distance!=null?' · '+r.distance+' متر من '+esc(S.shift.place_name||'المكان'):''}</div></div>`;
+  }catch(e){if(box)box.innerHTML=`<div class="banner bad"><div>${esc(e.message)}</div></div>`}
+}
+async function endShift(){
+  if(!S.shift)return;
+  try{await api('/shift/end',{method:'POST',body:{shift_id:S.shift.id}})}catch(e){}
+  if(S.pingTimer)clearInterval(S.pingTimer); if(S.timer)clearInterval(S.timer);
+  S.pingTimer=null;S.timer=null;S.shift=null;S.lastPing=null;
+  render();
+  $('#shiftMsg').innerHTML='<div class="banner ok"><div>تم إنهاء الشيفت. التتبع وقف ومفيش أي إرسال موقع بعد كده.</div></div>';
+}
+function tickTimer(){
+  if(!S.shift)return; const t=$('#shiftTimer'); if(!t)return;
+  const ms=Date.now()-new Date(S.shift.start_ts).getTime();
+  const h=String(Math.floor(ms/3600000)).padStart(2,'0'),m=String(Math.floor(ms%3600000/60000)).padStart(2,'0'),s=String(Math.floor(ms%60000/1000)).padStart(2,'0');
+  t.textContent=`${h}:${m}:${s}`;
+}
+
+/* ============ admin ============ */
+function adminView(){
+  if(!S.adminKey){
+    return `<div class="card"><h1>لوحة الإدارة</h1><p class="sub" style="margin-bottom:12px">اكتب مفتاح الإدارة (بيوصلك من اللي عمل التطبيق).</p>
+      <div class="field"><label>مفتاح الإدارة</label><input id="keyInp" type="password" placeholder="••••••••"></div>
+      <button class="btn" onclick="saveKey()">دخول</button><div id="keyMsg"></div></div>`;
+  }
+  const tabs=[['log','السجل'],['live','الخريطة الحية'],['places','الأماكن'],['staff','الموظفين'],['set','الإعدادات']];
+  const tabHtml=tabs.map(([k,l])=>`<button class="tab ${S.adminTab===k?'on':''}" onclick="setTab('${k}')">${l}</button>`).join('');
+  let body='';
+  if(S.adminTab==='log')body=logTab();
+  else if(S.adminTab==='live')body=liveTab();
+  else if(S.adminTab==='places')body=placesTab();
+  else if(S.adminTab==='staff')body=staffTab();
+  else body=settingsTab();
+  return `<div class="tabs">${tabHtml}</div>${body}`;
+}
+function setTab(t){S.adminTab=t;if(S.mapTimer){clearInterval(S.mapTimer);S.mapTimer=null}render();if(t==='live')loadLive();if(t==='log')loadLog();if((t==='staff'||t==='places')&&!S.overview)loadAdmin()}
+function saveKey(){
+  const v=$('#keyInp').value.trim(); if(!v)return;
+  S.adminKey=v; localStorage.setItem('basma_key',v); render(); loadAdmin();
+}
+function logTab(){
+  const recs=S.records||[];
+  const label={ok:['حضور','ok'],outside:['برّه النطاق','bad'],face_fail:['صورة مش مطابقة','bad'],review:['مراجعة','warn']};
+  const rows=recs.map(r=>{
+    const [t,c]=label[r.status]||[r.status,''];
+    return `<tr>
+      <td class="mono">${fmtT(r.ts)}</td>
+      <td>${esc(r.employee_name||'—')}<div class="small">${esc(r.place_name||'—')}${r.distance!=null?' · '+r.distance+' م':''}</div></td>
+      <td><span class="badge ${c}">${t}</span></td>
+      <td class="ph">${r.has_photo?`<img class="thumb" src="/api/attendance/photo?id=${r.id}&which=thumb" alt="">`:'—'}</td>
+    </tr>`}).join('');
+  const okCount=recs.filter(r=>r.status==='ok').length;
+  return `<div class="card">
+    <div class="row" style="align-items:end">
+      <div class="field" style="margin:0"><label>اليوم</label><input type="date" id="logDate" value="${S.logDate||todayISO()}" onchange="S.logDate=this.value;loadLog()"></div>
+      <button class="btn ghost" style="max-width:110px" onclick="loadLog()">تحديث</button>
+    </div>
+    <div class="row" style="margin-top:10px">
+      <a class="btn soft" style="text-align:center" href="/api/export.csv?key=${encodeURIComponent(S.adminKey)}&from=${S.logDate||todayISO()}&to=${S.logDate||todayISO()}">⬇ تصدير إكسل (CSV)</a>
+    </div>
+    <div class="hr"></div>
+    <div class="row" style="text-align:center">
+      <div><div class="big" style="font-size:22px">${recs.length}</div><div class="small">محاولات</div></div>
+      <div><div class="big" style="font-size:22px;color:var(--ok)">${okCount}</div><div class="small">حضور مقبول</div></div>
+      <div><div class="big" style="font-size:22px;color:var(--bad)">${recs.length-okCount}</div><div class="small">مرفوض/مراجعة</div></div>
+    </div>
+  </div>
+  <div class="card tight" style="overflow-x:auto">
+    ${recs.length?`<table><thead><tr><th>الوقت</th><th>الموظف والمكان</th><th>الحالة</th><th class="ph">الصورة</th></tr></thead><tbody>${rows}</tbody></table>`:'<div class="empty"><span class="em">🗂️</span>مفيش سجلات في اليوم ده</div>'}
+  </div>`;
+}
+function liveTab(){
+  return `<div class="card">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
+      <h2>مين في شيفت دلوقتي</h2><button class="btn ghost sm" onclick="loadLive()">تحديث</button>
+    </div>
+    <div id="liveList"><div class="small">⏳ جاري التحميل…</div></div>
+    <div class="hr"></div>
+    <div id="map" class="map"></div>
+    <p class="small" style="margin-top:8px">الخريطة بتتحدث كل ٣٠ ثانية. اضغط على أي موظف لعرض مساره النهاردة.</p>
+  </div>`;
+}
+function placesTab(){
+  const ps=(S.overview&&S.overview.places)||[];
+  return `<div class="card">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px"><h2>الأماكن (${ps.length})</h2><button class="btn soft sm" onclick="editPlace()">+ مكان جديد</button></div>
+    <div class="list">${ps.map(p=>`<div class="item" onclick='editPlace(${JSON.stringify(p).replace(/'/g,'&#39;')})'>
+      <span class="ic">${p.kind==='قسم'?'🚔':'🏛️'}</span>
+      <div><div class="t">${esc(p.name)}</div><div class="d">${esc(p.gov)} · ${p.lat.toFixed(4)}, ${p.lng.toFixed(4)} · نطاق ${p.radius} م</div></div>
+      <span class="go">تعديل</span></div>`).join('')||'<div class="empty">مفيش أماكن</div>'}</div>
+  </div>`;
+}
+function staffTab(){
+  const es=(S.overview&&S.overview.employees)||[];
+  return `<div class="card">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px"><h2>الموظفين (${es.length})</h2><button class="btn soft sm" onclick="editEmployee()">+ موظف</button></div>
+    <div class="list">${es.map(e=>`<div class="item" onclick="editEmployee('${e.id}')">
+      <img class="thumb" src="/api/employee-photo-img?id=${e.id}" alt="" style="width:38px;height:38px">
+      <div><div class="t">${esc(e.name)}</div><div class="d">${esc(e.phone||'')} ${e.has_photo?'':'· ⚠ مفيش صورة مرجعية'}</div></div>
+      <span class="go">تعديل</span></div>`).join('')||'<div class="empty">مفيش موظفين</div>'}</div>
+  </div>`;
+}
+function settingsTab(){
+  const st=(S.overview&&S.overview.settings)||{ping_minutes:5,face_threshold:0.55};
+  return `<div class="card">
+    <h2 style="margin-bottom:10px">إعدادات التتبع والمطابقة</h2>
+    <div class="field"><label>كل قد إيه يتبعت الموقع (دقايق)</label><input id="setPing" type="number" min="1" max="60" value="${st.ping_minutes}"></div>
+    <div class="field"><label>حساسية مطابقة الوش (0.45 صارم — 0.65 متساهل)</label><input id="setThr" type="number" step="0.01" min="0.3" max="0.75" value="${st.face_threshold}"></div>
+    <button class="btn" onclick="saveSettings()">حفظ</button>
+    <div id="setMsg" style="margin-top:10px"></div>
+    <div class="hr"></div>
+    <p class="small">مفتاح الإدارة محفوظ على الجهاز ده بس. لو عايز تشارك اللوحة مع حد، ابعتهوله مع اللينك.</p>
+    <button class="btn ghost" onclick="localStorage.removeItem('basma_key');S.adminKey=null;render()">خروج</button>
+  </div>`;
+}
+async function saveSettings(){
+  const ping=Number($('#setPing').value),thr=Number($('#setThr').value);
+  try{
+    await api('/admin/settings?key='+encodeURIComponent(S.adminKey),{method:'POST',body:{ping_minutes:ping,face_threshold:thr}});
+    $('#setMsg').innerHTML='<div class="banner ok"><div>تم الحفظ</div></div>';
+    if(S.boot)S.boot.settings.ping_minutes=ping;
+  }catch(e){$('#setMsg').innerHTML=`<div class="banner bad"><div>${esc(e.message)}</div></div>`}
+}
+function editPlace(p){
+  p=p||{name:'',gov:'القاهرة',kind:'محكمة',lat:'',lng:'',radius:200};
+  sheet(`<h2>${p.id?'تعديل مكان':'مكان جديد'}</h2>
+    <div class="field"><label>الاسم</label><input id="pName" value="${esc(p.name)}" placeholder="محكمة جنوب القاهرة"></div>
+    <div class="row">
+      <div class="field"><label>المحافظة</label><input id="pGov" value="${esc(p.gov)}"></div>
+      <div class="field"><label>النوع</label><select id="pKind"><option ${p.kind==='محكمة'?'selected':''}>محكمة</option><option ${p.kind==='قسم'?'selected':''}>قسم</option><option ${p.kind==='نيابة'?'selected':''}>نيابة</option></select></div>
+    </div>
+    <div class="row">
+      <div class="field"><label>خط العرض</label><input id="pLat" value="${p.lat}" inputmode="decimal"></div>
+      <div class="field"><label>خط الطول</label><input id="pLng" value="${p.lng}" inputmode="decimal"></div>
+    </div>
+    <div class="field"><label>نصف القطر (متر)</label><input id="pRad" type="number" value="${p.radius}"></div>
+    <div class="row">
+      <button class="btn ghost" onclick="useMyLoc()">استخدم موقعي الحالي</button>
+      <button class="btn" onclick="savePlace('${p.id||''}')">حفظ</button>
+    </div>
+    ${p.id?`<button class="btn bad" style="margin-top:8px" onclick="delPlace('${p.id}')">حذف المكان</button>`:''}`);
+}
+async function useMyLoc(){
+  try{const p=await getPos();$('#pLat').value=p.lat.toFixed(6);$('#pLng').value=p.lng.toFixed(6)}
+  catch(e){alert(e.message)}
+}
+async function savePlace(id){
+  const body={id:id||undefined,name:$('#pName').value.trim(),gov:$('#pGov').value.trim(),kind:$('#pKind').value,lat:Number($('#pLat').value),lng:Number($('#pLng').value),radius:Number($('#pRad').value)};
+  try{await api('/admin/place?key='+encodeURIComponent(S.adminKey),{method:'POST',body});closeSheet();await loadAdmin()}
+  catch(e){alert(e.message)}
+}
+async function delPlace(id){
+  if(!confirm('حذف المكان؟'))return;
+  try{await api('/admin/place?key='+encodeURIComponent(S.adminKey),{method:'DELETE',body:{id}});closeSheet();await loadAdmin()}catch(e){alert(e.message)}
+}
+function editEmployee(id){
+  const e=((S.overview&&S.overview.employees)||[]).find(x=>x.id===id)||{name:'',phone:'',place_id:''};
+  const ps=(S.overview&&S.overview.places)||[];
+  sheet(`<h2>${id?'تعديل موظف':'موظف جديد'}</h2>
+    <div class="field"><label>الاسم</label><input id="eName" value="${esc(e.name)}"></div>
+    <div class="field"><label>الموبايل</label><input id="ePhone" value="${esc(e.phone||'')}" inputmode="tel"></div>
+    <div class="field"><label>المكان الأساسي (اختياري)</label><select id="ePlace"><option value="">—</option>${ps.map(p=>`<option value="${p.id}" ${e.place_id===p.id?'selected':''}>${esc(p.name)}</option>`).join('')}</select></div>
+    <div class="field"><label>صورة مرجعية للوش ${id?'(سيبها فاضية لو مش عايز تغيرها)':''}</label>
+      <div class="cam" style="aspect-ratio:4/3;max-height:260px"><img id="ePhoto" src="${id?`/api/employee-photo-img?id=${id}`:''}" alt="" style="display:${id?'block':'none'};width:100%;height:100%;object-fit:cover"><span id="ePhotoHint" class="hint" style="display:${id?'none':'block'}">مفيش صورة</span></div>
+      <div class="row" style="margin-top:8px">
+        <label class="btn ghost" style="cursor:pointer">ارفع صورة<input type="file" accept="image/*" style="display:none" onchange="empPhoto(this)"></label>
+      </div>
+    </div>
+    <button class="btn" onclick="saveEmployee('${id||''}')">حفظ</button>
+    ${id?`<button class="btn bad" style="margin-top:8px" onclick="delEmployee('${id}')">حذف الموظف</button>`:''}`);
+}
+let pendingEmpPhoto=null;
+async function empPhoto(input){
+  const f=input.files&&input.files[0]; if(!f)return;
+  const d=await fileToSquare(f,480,0.75);
+  pendingEmpPhoto=d;
+  const img=$('#ePhoto'); img.src=d; img.style.display='block';
+  const h=$('#ePhotoHint'); if(h)h.style.display='none';
+}
+async function saveEmployee(id){
+  const body={id:id||undefined,name:$('#eName').value.trim(),phone:$('#ePhone').value.trim(),place_id:$('#ePlace').value||null};
+  if(pendingEmpPhoto){body.photo=pendingEmpPhoto;body.thumb=await shrink(pendingEmpPhoto,200)}
+  try{await api('/admin/employee?key='+encodeURIComponent(S.adminKey),{method:'POST',body});pendingEmpPhoto=null;closeSheet();await loadAdmin()}
+  catch(e){alert(e.message)}
+}
+async function delEmployee(id){
+  if(!confirm('حذف الموظف؟'))return;
+  try{await api('/admin/employee?key='+encodeURIComponent(S.adminKey),{method:'DELETE',body:{id}});closeSheet();await loadAdmin()}catch(e){alert(e.message)}
+}
+
+async function loadAdmin(){
+  if(!S.adminKey)return;
+  try{
+    S.overview=await api('/admin/overview?key='+encodeURIComponent(S.adminKey));
+    render();
+    if(S.adminTab==='log')loadLog();
+    if(S.adminTab==='live')loadLive();
+
+  }catch(e){
+    if(String(e.message).includes('مفتاح')){S.adminKey=null;localStorage.removeItem('basma_key');render()}
+  }
+}
+async function loadLog(){
+  if(!S.adminKey)return;
+  const d=S.logDate||todayISO();
+  try{S.records=(await api('/attendance?date='+d)).records;render()}catch(e){}
+}
+async function loadLive(){
+  if(!S.adminKey)return;
+  let data;
+  try{data=await api('/live?key='+encodeURIComponent(S.adminKey))}catch(e){return}
+  const list=$('#liveList');
+  const sh=data.shifts||[];
+  if(list){
+    list.innerHTML=sh.length?`<div class="list">${sh.map(s=>{
+      const stale=s.last_ts&&(Date.now()-new Date(s.last_ts).getTime())>Math.max(15*60000,(S.boot.settings.ping_minutes*3)*60000);
+      const inside=s.inside===1;
+      const cls=stale?'':(inside?'ok':'warn');
+      const txt=stale?'مفيش تحديث':(inside?'جوه النطاق':'برّه النطاق');
+      return `<div class="item" onclick="showTrail('${s.employee_id}','${esc(s.employee||'')}')">
+        <span class="ic">👤</span>
+        <div><div class="t">${esc(s.employee)}</div><div class="d">${esc(s.place_name||'—')} · آخر تحديث ${minsAgo(s.last_ts)}</div></div>
+        <span class="badge ${cls}">${txt}</span></div>`}).join('')}</div>`:'<div class="empty"><span class="em">🌙</span>مفيش حد في شيفت دلوقتي</div>';
+  }
+  drawMap(sh);
+  if(S.mapTimer)clearInterval(S.mapTimer);
+  S.mapTimer=setInterval(()=>{if(S.adminTab==='live'&&!document.hidden)loadLive()},30000);
+}
+function drawMap(shifts){
+  const box=$('#map'); if(!box)return;
+  if(!window.L){loadScript('https://unpkg.com/leaflet@1.9.4/dist/leaflet.js').then(()=>{
+    const css=document.createElement('link');css.rel='stylesheet';css.href='https://unpkg.com/leaflet@1.9.4/dist/leaflet.css';document.head.appendChild(css);
+    setTimeout(()=>drawMap(shifts),300)});return}
+  if(!S.map){
+    S.map=L.map(box,{zoomControl:true}).setView([30.0444,31.2357],11);
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(S.map);
+    S.placeLayer=L.layerGroup().addTo(S.map);
+  }
+  S.placeLayer.clearLayers();
+  const ps=(S.overview&&S.overview.places)||[];
+  ps.forEach(p=>{
+    L.circle([p.lat,p.lng],{radius:p.radius,color:'#0d7c6a',weight:1,fillColor:'#0d7c6a',fillOpacity:.08}).addTo(S.placeLayer);
+    L.marker([p.lat,p.lng],{icon:dotIcon('#0d7c6a','🏛')}).bindPopup(`<b>${esc(p.name)}</b><br>${esc(p.gov)}`).addTo(S.placeLayer);
+  });
+  const pts=[];
+  (shifts||[]).forEach(s=>{
+    if(s.lat==null)return;
+    pts.push([s.lat,s.lng]);
+    const inside=s.inside===1;
+    const color=inside?'#15803d':'#b45309';
+    L.marker([s.lat,s.lng],{icon:dotIcon(color,'👤')}).bindPopup(`<b>${esc(s.employee)}</b><br>${esc(s.place_name||'')}<br>${s.distance!=null?s.distance+' متر':'—'}<br>آخر تحديث ${minsAgo(s.last_ts)}`).addTo(S.placeLayer);
+  });
+  if(pts.length)S.map.fitBounds(L.latLngBounds(pts).pad(.4),{maxZoom:14});
+}
+function dotIcon(color,glyph){
+  return L.divIcon({className:'',html:`<div style="width:30px;height:30px;border-radius:50%;background:${color};color:#fff;display:grid;place-items:center;box-shadow:0 2px 8px rgba(0,0,0,.3);font-size:14px;border:2px solid #fff">${glyph}</div>`,iconSize:[30,30],iconAnchor:[15,15]});
+}
+async function showTrail(empId,name){
+  try{
+    const r=await api('/trail?key='+encodeURIComponent(S.adminKey)+'&employee_id='+empId+'&date='+todayISO());
+    const pts=(r.points||[]).map(p=>[p.lat,p.lng]);
+    if(!S.map||!pts.length){alert('مفيش نقاط مسجلة النهاردة');return}
+    if(S.trail)S.map.removeLayer(S.trail);
+    S.trail=L.polyline(pts,{color:'#0d7c6a',weight:3,opacity:.8}).addTo(S.map);
+    S.map.fitBounds(L.latLngBounds(pts).pad(.3),{maxZoom:15});
+  }catch(e){}
+}
+
+/* ============ sheet ============ */
+function sheet(html){S.sheet=html;const el=$('#sheet');el.innerHTML=`<div class="sheet" onclick="if(event.target===this)closeSheet()"><div class="inner">${html}</div></div>`}
+function closeSheet(){S.sheet=null;$('#sheet').innerHTML=''}
+
+/* ============ render ============ */
+function navHtml(view){
+  const items=[['/','الحضور','M3 9.5 12 3l9 6.5V21H3z'],['/shift','الشيفت','M12 7v5l3 2M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0z'],['/admin','الإدارة','M4 6h16M4 12h16M4 18h10']];
+  return items.map(([p,l,d])=>`<a href="#${p}" class="${view===(p==='/'?'home':p.slice(1))?'on':''}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="${d}"/></svg><span>${l}</span></a>`).join('');
+}
+function render(){
+  const [path,q]=route();
+  const view=path.startsWith('/admin')?'admin':path.startsWith('/shift')?'shift':'home';
+  if(view==='home'&&!S.selfie)stopCam();
+  document.getElementById('app').innerHTML=view==='admin'?adminView():view==='shift'?shiftView():homeView();
+  $('#nav').innerHTML=navHtml(view);
+  if(view==='home'){
+    if(S.emp&&!S.selfie&&!camStream)startCam();
+    if(S.selfie)stopCam();
+  }
+  if(view==='shift'){
+    if(S.timer)clearInterval(S.timer);
+    if(S.shift)S.timer=setInterval(tickTimer,1000);
+    setTimeout(tickTimer,50);
+  }
+  if(view==='admin'&&S.adminKey&&!S.overview)loadAdmin();
+  const w=$('#whoami'); if(w&&S.emp)w.textContent=S.emp.name;
+}
+window.addEventListener('hashchange',()=>{S.overview=null;render();if(location.hash.startsWith('#/admin'))loadAdmin()});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&S.shift&&S.lastPing&&Date.now()-S.lastPing>60000)pingNow(true)});
+
+/* ============ boot ============ */
+(async function(){
+  try{
+    S.boot=await api('/bootstrap');
+    const empId=localStorage.getItem('basma_emp');
+    S.emp=S.boot.employees.find(e=>e.id===empId)||null;
+    S.adminKey=localStorage.getItem('basma_key')||null;
+    const [p,q]=route(); const k=qs(q).k;
+    if(k){S.adminKey=k;localStorage.setItem('basma_key',k)}
+    if(S.emp){
+      try{const a=await api('/shift/active?employee_id='+S.emp.id);
+        if(a.shift){S.shift=a.shift;schedulePings(a.ping_minutes);}
+      }catch(e){}
+    }
+    if(!location.hash)location.hash='#/';
+    render();
+  }catch(e){
+    document.getElementById('app').innerHTML=`<div class="card"><h1>مشكلة في التحميل</h1><p class="sub">${esc(e.message)}</p></div>`;
+  }
+})();
+</script>
+</body>
+</html>
