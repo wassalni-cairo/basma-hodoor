@@ -8,8 +8,45 @@ const REG = new URL('../assets/Amiri-Regular.ttf', import.meta.url).pathname;
 const BOLD = new URL('../assets/Amiri-Bold.ttf', import.meta.url).pathname;
 
 function rtl(t) {
-  // pdfkit/fontkit already shapes and orders Arabic itself — pass the raw string
+  // pdfkit shapes Arabic glyphs but lays words left-to-right; we draw words ourselves (see drawRTL)
   return String(t == null ? '' : t);
+}
+
+// Draw a line of Arabic right-to-left: first logical word sits at the right edge.
+function drawRTL(doc, text, opts) {
+  const size = opts.size || 8;
+  const font = opts.font || 'ar';
+  const color = opts.color || '#000';
+  const y = opts.y;
+  const align = opts.align || 'center';
+  const maxW = opts.maxWidth;
+  doc.font(font).fontSize(size).fillColor(color);
+  const words = String(text == null ? '' : text).split(/\s+/).filter(Boolean);
+  if (!words.length) return;
+  const widths = words.map((w) => doc.widthOfString(w));
+  const space = doc.widthOfString(' ');
+  let totalW = widths.reduce((a, b) => a + b, 0) + space * (words.length - 1);
+  let right;
+  if (align === 'right') right = opts.x + opts.width;
+  else if (align === 'left') right = opts.x + totalW;
+  else right = opts.x + opts.width / 2 + totalW / 2;
+  // shrink to fit if needed
+  let scale = 1;
+  if (maxW && totalW > maxW) scale = maxW / totalW;
+  if (scale < 1) {
+    doc.fontSize(size * scale);
+    for (let i = 0; i < widths.length; i++) widths[i] *= scale;
+    totalW *= scale;
+    if (align === 'right') right = opts.x + opts.width;
+    else if (align === 'left') right = opts.x + totalW;
+    else right = opts.x + opts.width / 2 + totalW / 2;
+  }
+  let x = right;
+  for (let i = 0; i < words.length; i++) {
+    x -= widths[i];
+    doc.text(words[i], x, y, { lineBreak: false });
+    x -= space * scale;
+  }
 }
 
 function cairoTime(iso) {
@@ -117,6 +154,7 @@ export function toXlsx(rows, meta) {
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, 'الحضور التفصيلي');
   wb.Workbook = { Views: [{ RTL: true }] };
+  if (ws['!views'] && ws['!views'][0]) ws['!views'][0].RTL = true;
   return XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' });
 }
 
@@ -144,20 +182,16 @@ export function toPdf(rows, meta) {
       const rowH = 17;
 
       const head = () => {
-        doc.font('arb').fontSize(16).fillColor('#111')
-          .text(rtl('تقرير الحضور التفصيلي'), M, 20, { width: W - 2 * M, align: 'right' });
-        doc.font('ar').fontSize(9).fillColor('#444')
-          .text(rtl(`من ${meta.from} إلى ${meta.to} — نافذة التتبع ${meta.winStart} إلى ${meta.winEnd} (توقيت القاهرة)`), M, 40, { width: W - 2 * M, align: 'right' });
-        doc.font('ar').fontSize(8).fillColor('#666')
-          .text(rtl(`عدد الصفوف: ${rows.length} — تم التوليد ${meta.generatedAt}`), M, 52, { width: W - 2 * M, align: 'right' });
+        drawRTL(doc, 'تقرير الحضور التفصيلي', { font: 'arb', size: 16, color: '#111', x: M, width: W - 2 * M, y: 18, align: 'right' });
+        drawRTL(doc, `من ${meta.from} إلى ${meta.to} — نافذة التتبع ${meta.winStart} إلى ${meta.winEnd} (توقيت القاهرة)`, { size: 9, color: '#444', x: M, width: W - 2 * M, y: 40, align: 'right' });
+        drawRTL(doc, `عدد الصفوف: ${rows.length} — تم التوليد ${meta.generatedAt}`, { size: 8, color: '#666', x: M, width: W - 2 * M, y: 52, align: 'right' });
 
         let y = 66;
         doc.rect(x0, y, total, 20).fill('#0d7c6a');
-        doc.font('arb').fontSize(8).fillColor('#fff');
         let x = x0 + total;
         for (const c of cols) {
           x -= c.w;
-          doc.text(rtl(c.t), x + 2, y + 6, { width: c.w - 4, align: 'center' });
+          drawRTL(doc, c.t, { font: 'arb', size: 8, color: '#fff', x: x + 2, width: c.w - 4, y: y + 6, align: 'center', maxWidth: c.w - 5 });
         }
         doc.fillColor('#000');
         return y + 20;
@@ -174,10 +208,10 @@ export function toPdf(rows, meta) {
           x -= c.w;
           const v = r[c.k];
           if (c.k === 'map' && v) {
-            doc.fillColor('#0d7c6a').text(rtl('خريطة'), x + 2, y + 5, { width: c.w - 4, align: 'center', link: v });
-            doc.fillColor('#000');
+            drawRTL(doc, 'خريطة', { size: 7, color: '#0d7c6a', x: x + 2, width: c.w - 4, y: y + 5, align: 'center' });
+            doc.link(x + 2, y + 3, c.w - 4, 12, v);
           } else {
-            doc.fillColor('#000').text(rtl(v == null ? '' : v), x + 2, y + 5, { width: c.w - 4, align: 'center', lineBreak: false, ellipsis: true });
+            drawRTL(doc, v == null ? '' : v, { size: 7, color: '#000', x: x + 2, width: c.w - 4, y: y + 5, align: 'center', maxWidth: c.w - 5 });
           }
         }
         doc.moveTo(x0, y + rowH).lineTo(x0 + total, y + rowH).lineWidth(0.3).strokeColor('#dddddd').stroke();
@@ -185,7 +219,7 @@ export function toPdf(rows, meta) {
         i++;
       }
       if (!rows.length) {
-        doc.font('ar').fontSize(11).fillColor('#666').text(rtl('مفيش بيانات في الفترة دي'), M, y + 20, { width: W - 2 * M, align: 'center' });
+        drawRTL(doc, 'مفيش بيانات في الفترة دي', { size: 11, color: '#666', x: M, width: W - 2 * M, y: y + 20, align: 'center' });
       }
       doc.end();
     } catch (e) { reject(e); }
