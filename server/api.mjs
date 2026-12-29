@@ -43,8 +43,11 @@ function inWindow(hm, start, end) {
   return start < end ? (hm >= start && hm < end) : (hm >= start || hm < end);
 }
 function cleanHM(v, dflt) {
-  const m = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(String(v == null ? '' : v).trim());
-  return m ? m[0] : dflt;
+  const raw = String(v == null ? '' : v).trim();
+  const m = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(raw);
+  if (m) return m[0];
+  if (raw === '24:00') return '24:00';
+  return dflt;
 }
 
 const PIN_SALT = 'basma-v1';
@@ -149,7 +152,7 @@ async function api(request, env, url) {
     const ping = await getSetting(db, 'ping_minutes', '1');
     const thr = await getSetting(db, 'face_threshold', '0.55');
     const locS = await getSetting(db, 'loc_start', '09:00');
-    const locE = await getSetting(db, 'loc_end', '10:00');
+    const locE = await getSetting(db, 'loc_end', '24:00');
     return json({
       places: places.results || [], employees: employees.results || [],
       settings: { ping_minutes: Number(ping) || 1, face_threshold: Number(thr) || 0.55, loc_start: locS, loc_end: locE, cairo_now: cairoHM() },
@@ -244,7 +247,7 @@ async function api(request, env, url) {
       from, to,
       sector: q('sector', ''), employee_id: q('employee_id', ''), kind: q('kind', ''),
       winStart: await getSetting(db, 'loc_start', '09:00'),
-      winEnd: await getSetting(db, 'loc_end', '10:00'),
+      winEnd: await getSetting(db, 'loc_end', '24:00'),
     };
     const { buildRows, toXlsx, toPdf } = await import('./report.mjs');
     const { rows } = await buildRows(db, opts);
@@ -306,7 +309,7 @@ async function api(request, env, url) {
     const id = uid();
     await db.prepare('INSERT INTO shifts (id,employee_id,place_id,start_ts,last_ping_ts,ping_count,active) VALUES (?,?,?,?,?,0,1)')
       .bind(id, emp.id, place ? place.id : null, now(), now()).run();
-    const wS = await getSetting(db, 'loc_start', '09:00'), wE = await getSetting(db, 'loc_end', '10:00');
+    const wS = await getSetting(db, 'loc_start', '09:00'), wE = await getSetting(db, 'loc_end', '24:00');
     if (place && isFinite(Number(b.lat)) && inWindow(cairoHM(), wS, wE)) {
       const d = Math.round(hav(Number(b.lat), Number(b.lng), place.lat, place.lng));
       await db.prepare('INSERT INTO pings (id,shift_id,employee_id,ts,lat,lng,accuracy,distance,inside) VALUES (?,?,?,?,?,?,?,?,?)')
@@ -320,7 +323,7 @@ async function api(request, env, url) {
     const b = body || {};
     const shift = await db.prepare('SELECT s.*, p.lat AS p_lat, p.lng AS p_lng, p.radius AS p_radius FROM shifts s LEFT JOIN places p ON p.id=s.place_id WHERE s.id=? AND s.active=1').bind(b.shift_id).first();
     if (!shift) return err('الشيفت مش شغال', 404);
-    const winS = await getSetting(db, 'loc_start', '09:00'), winE = await getSetting(db, 'loc_end', '10:00');
+    const winS = await getSetting(db, 'loc_start', '09:00'), winE = await getSetting(db, 'loc_end', '24:00');
     if (!inWindow(cairoHM(), winS, winE)) return err(`التتبع متوقف دلوقتي — نافذة التتبع من ${winS} لـ ${winE} بتوقيت القاهرة`, 403);
     const lat = Number(b.lat), lng = Number(b.lng);
     if (!isFinite(lat) || !isFinite(lng)) return err('مفيش لوكيشن');
@@ -361,7 +364,7 @@ async function api(request, env, url) {
       FROM shifts s JOIN employees e ON e.id=s.employee_id LEFT JOIN places p ON p.id=s.place_id
       WHERE s.active=1 ORDER BY e.name`).all();
     return json({ shifts: rows.results || [], server_time: now(), cairo_now: cairoHM(),
-      window: { start: await getSetting(db, 'loc_start', '09:00'), end: await getSetting(db, 'loc_end', '10:00') } });
+      window: { start: await getSetting(db, 'loc_start', '09:00'), end: await getSetting(db, 'loc_end', '24:00') } });
   }
 
   if (path === '/trail' && method === 'GET') {
@@ -479,7 +482,7 @@ async function api(request, env, url) {
       return json({
         places: places.results || [], employees: employees.results || [],
         tasks: (await db.prepare('SELECT id,name,sort FROM task_types WHERE active=1 ORDER BY sort,name').all()).results || [],
-        settings: { ping_minutes: Number(await getSetting(db, 'ping_minutes', '1')), face_threshold: Number(await getSetting(db, 'face_threshold', '0.55')), loc_start: await getSetting(db, 'loc_start', '09:00'), loc_end: await getSetting(db, 'loc_end', '10:00'), cairo_now: cairoHM() },
+        settings: { ping_minutes: Number(await getSetting(db, 'ping_minutes', '1')), face_threshold: Number(await getSetting(db, 'face_threshold', '0.55')), loc_start: await getSetting(db, 'loc_start', '09:00'), loc_end: await getSetting(db, 'loc_end', '24:00'), cairo_now: cairoHM() },
       });
     }
 
@@ -525,7 +528,7 @@ async function api(request, env, url) {
       const b = body;
       if (b.ping_minutes != null) await db.prepare('INSERT INTO settings (key,value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value').bind('ping_minutes', String(Math.max(1, Math.min(60, Number(b.ping_minutes) || 1)))).run();
       if (b.loc_start != null) await db.prepare('INSERT INTO settings (key,value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value').bind('loc_start', cleanHM(b.loc_start, '09:00')).run();
-      if (b.loc_end != null) await db.prepare('INSERT INTO settings (key,value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value').bind('loc_end', cleanHM(b.loc_end, '10:00')).run();
+      if (b.loc_end != null) await db.prepare('INSERT INTO settings (key,value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value').bind('loc_end', cleanHM(b.loc_end, '24:00')).run();
       if (b.face_threshold != null) await db.prepare('INSERT INTO settings (key,value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value').bind('face_threshold', String(Math.max(0.3, Math.min(0.75, Number(b.face_threshold) || 0.55)))).run();
       return json({ ok: true });
     }
