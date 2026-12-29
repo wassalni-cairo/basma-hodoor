@@ -317,6 +317,18 @@ async function checkFace(){
   return{status:d<=thr?'match':'mismatch',distance:d};
 }
 
+function nearestPlace(){
+  if(!S.pos||!S.boot||!S.boot.places)return null;
+  let best=null;
+  for(const p of S.boot.places){
+    const d=hav(S.pos.lat,S.pos.lng,p.lat,p.lng);
+    if(!best||d<best.d)best={p,d};
+  }
+  if(!best)return null;
+  return {place:best.p,distance:Math.round(best.d),inside:Math.round(best.d)<=best.p.radius};
+}
+function fmtDist(m){return m==null?'—':(m>=1000?(m/1000).toFixed(m>=10000?0:1)+' كم':m+' متر')}
+
 /* ============ attendance flow ============ */
 function homeView(){
   const places=S.boot.places, emp=S.emp;
@@ -350,18 +362,28 @@ function homeView(){
 
   <div class="card">
     <div class="step"><span class="num ${S.pos?'done':''}">٢</span><h2>حدد موقعك</h2></div>
-    ${S.pos?`
-      <div style="text-align:center;padding:6px 0 10px">
-        <div class="dist">${dist!=null?dist+' متر':'—'}</div>
-        <p class="sub">${dist!=null?(inside?'جوه نطاق المكان':'برّه نطاق المكان'):'اختار المكان الأول'}</p>
-        <div style="margin-top:8px">
-          ${dist==null?'':`<span class="badge ${inside?'ok':'bad'}">${inside?'✔ جوه النطاق':'✕ برّه النطاق — مسافة '+dist+' م'}</span>`}
-          <span class="badge">دقة ±${Math.round(S.pos.accuracy)} م</span>
+    ${S.pos?(()=>{
+      const near=nearestPlace();
+      const acc=Math.round(S.pos.accuracy);
+      return `
+      <div style="padding:6px 0 4px">
+        <div class="kv"><span>دقة اللوكيشن</span><b>±${acc} متر ${acc>50?'<span style="color:#b45309">(دقة ضعيفة)</span>':''}</b></div>
+        ${dist!=null?`<div class="kv"><span>المسافة من ${esc(S.place.name)}</span><b>${fmtDist(dist)}</b></div>`:''}
+        ${near?`<div class="kv"><span>أقرب مكان ليك</span><b>${esc(near.place.name)} — ${fmtDist(near.distance)}</b></div>`:''}
+        <div style="margin-top:8px;text-align:center">
+          ${dist==null?`<span class="badge">اختار المكان الأول عشان نحسب النطاق</span>`
+            :inside?`<span class="badge ok">✔ جوه نطاق ${esc(S.place.name)} (${fmtDist(dist)} من ${S.place.radius} متر)</span>`
+            :`<span class="badge bad">✕ برّه النطاق — ${fmtDist(dist)} بعيد، لازم تكون داخل ${S.place.radius} متر</span>`}
         </div>
       </div>
-      <button class="btn ghost" onclick="refreshPos()">تحديث الموقع</button>
+      ${dist!=null&&!inside?`<div class="banner warn"><div><b>انت مش جوه نطاق ${esc(S.place.name)}.</b><br>
+        ${near&&near.place.id!==S.place.id?`أقرب مكان ليك: <b>${esc(near.place.name)}</b> (${esc(near.place.gov)}) على بعد <b>${fmtDist(near.distance)}</b> — لازم تكون داخل ${near.place.radius} متر منه.`:''}
+        <br><span class="small">لو انت فعلاً جوه المكان، اضغط «تحديث الموقع» لحد ما الدقة تبقى أحسن.</span></div></div>`:''}
+      ${acc>50?`<div class="banner info"><div><b>دقة اللوكيشن ضعيفة (±${acc} متر).</b><br>افتح باب أو اقف في مكان مفتوح واضغط «تحديث الموقع».</div></div>`:''}
+      <button class="btn ghost" style="margin-top:8px" onclick="refreshPos()">🔄 تحديث الموقع</button>
       ${S.boot.demo?`<button class="btn soft" style="margin-top:8px" onclick="demoPos()">موقع تجريبي (وضع العرض)</button>`:''}
-    `:`
+    `})()
+    :`
       <p class="sub" style="margin-bottom:10px">هنجيب موقعك من المتصفح ونقيس المسافة للمكان. لازم تسمح بالوصول للوكيشن.</p>
       <button class="btn" onclick="refreshPos()">📍 حدد موقعي دلوقتي</button>
       ${S.boot.demo?`<button class="btn soft" style="margin-top:8px" onclick="demoPos()">موقع تجريبي (وضع العرض)</button>`:''}
@@ -403,10 +425,11 @@ function homeView(){
       <textarea id="workNote" rows="2" placeholder="مثال: مراجعة قضية 1234 — محكمة جنوب القاهرة" oninput="S.workNote=this.value">${esc(S.workNote||'')}</textarea></div>
   </div>
 
-  <button class="btn" id="submitBtn" onclick="submitAttendance()" ${canSubmit?'':'disabled'}>
+  <button class="btn" id="submitBtn" onclick="submitAttendance()" ${S.busy?'disabled':''}>
     ${S.busy?'<span class="spin"></span> جاري التسجيل…':'سجّل الحضور'}
   </button>
-  <p class="small" style="text-align:center;margin-top:10px">التسجيل بيتم لو انت جوه النطاق وصورتك مطابقة لصورتك المسجلة.</p>
+  <p class="small" style="text-align:center;margin-top:10px">${!S.place?'اختار المكان الأول':!S.pos?'حدد موقعك الأول':!S.selfie?'خد سيلفي الأول':(dist!=null&&!inside?'انت برّه نطاق المكان — التسجيل هيترفض':'جاهز للتسجيل')}</p>
+  <div id="preMsg" style="margin-top:10px"></div>
   <div id="result" style="margin-top:12px"></div>`;
 }
 
@@ -534,9 +557,27 @@ function pickTask(name){
   S.workTask=(S.workTask===name)?'':name;
   render();
 }
+function preMsg(html){const b=$('#preMsg'); if(b)b.innerHTML=html; window.scrollTo({top:document.body.scrollHeight,behavior:'smooth'});}
 async function submitAttendance(){
-  if(!S.place||!S.pos||!S.selfie)return;
-  const wn=$('#workNote'); if(wn)S.workNote=wn.value;
+  const wn0=$('#workNote'); if(wn0)S.workNote=wn0.value;
+  if(!S.place){preMsg('<div class="banner warn"><div><b>اختار المكان الأول.</b><br>اضغط «اختار المكان» واختار القسم أو المحكمة اللي انت فيها.</div></div>');openPlaces();return}
+  if(!S.pos){
+    preMsg('<div class="banner warn"><div><b>محتاجين موقعك.</b><br>اضغط «حدد موقعي دلوقتي» واسمح للمتصفح بالوصول للوكيشن.</div></div>');
+    refreshPos();return;
+  }
+  const near=nearestPlace();
+  const distNow=Math.round(hav(S.pos.lat,S.pos.lng,S.place.lat,S.place.lng));
+  if(distNow>S.place.radius){
+    preMsg(`<div class="banner bad"><div><b>مش هينفع نسجل — انت برّه نطاق ${esc(S.place.name)}.</b><br>
+      المسافة ${fmtDist(distNow)} والنطاق المسموح ${S.place.radius} متر.
+      ${near&&near.place.id!==S.place.id?`<br>أقرب مكان ليك: <b>${esc(near.place.name)}</b> (${esc(near.place.gov)}) على بعد ${fmtDist(near.distance)}.`:''}
+      <br><span class="small">لو انت جوه المكان فعلاً، اضغط «تحديث الموقع» لحد ما المسافة تبقى جوه النطاق.</span></div></div>`);
+    return;
+  }
+  if(!S.selfie){
+    preMsg('<div class="banner warn"><div><b>ناقص سيلفي.</b><br>خد صورة بالكاميرا أو اختار صورة من المعرض.</div></div>');
+    return;
+  }
   S.busy=true;render();
   const btn=$('#submitBtn');
   try{
