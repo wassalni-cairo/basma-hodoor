@@ -149,7 +149,18 @@ const hav=(a,b,c,d)=>{const R=6371000,t=x=>x*Math.PI/180;const dLat=t(c-a),dLng=
 const statusPill=(t,cls='')=>{const p=$('#statusPill');if(p){p.textContent=t;p.className='pill '+cls}};
 
 async function api(path,{method='GET',body}={}){
-  const r=await fetch('/api'+path,{method,headers:body?{'content-type':'application/json'}:undefined,body:body?JSON.stringify(body):undefined});
+  const ctl=new AbortController();
+  const ms=body?90000:30000;
+  const t=setTimeout(()=>ctl.abort(),ms);
+  let r;
+  try{
+    r=await fetch('/api'+path,{method,headers:body?{'content-type':'application/json'}:undefined,body:body?JSON.stringify(body):undefined,signal:ctl.signal});
+  }catch(e){
+    clearTimeout(t);
+    if(e&&e.name==='AbortError')throw new Error('الاتصال بالسيرفر خد وقت طويل — جرّب تاني (الصورة ممكن تكون كبيرة)');
+    throw new Error('مفيش اتصال بالسيرفر — اتأكد من النت وجرّب تاني');
+  }
+  clearTimeout(t);
   let j={};try{j=await r.json()}catch(e){}
   if(!r.ok)throw new Error(j.error||('خطأ '+r.status));
   return j;
@@ -182,15 +193,63 @@ function snap(){
   return c.toDataURL('image/jpeg',0.72);
 }
 function shrink(dataUrl,size=200,q=0.6){
-  return new Promise(res=>{const img=new Image();img.onload=()=>{const c=document.createElement('canvas');c.width=size;c.height=size;
-    const ctx=c.getContext('2d');const s=Math.min(img.width,img.height);
-    ctx.drawImage(img,(img.width-s)/2,(img.height-s)/2,s,s,0,0,size,size);res(c.toDataURL('image/jpeg',q))};img.src=dataUrl});
+  return new Promise((res,rej)=>{
+    const img=new Image();
+    img.onload=()=>{try{
+      const c=document.createElement('canvas');c.width=size;c.height=size;
+      const ctx=c.getContext('2d');const s=Math.min(img.width,img.height);
+      ctx.drawImage(img,(img.width-s)/2,(img.height-s)/2,s,s,0,0,size,size);res(c.toDataURL('image/jpeg',q));
+    }catch(e){rej(new Error('تعذر تجهيز الصورة — جرّب صورة تانية'))}};
+    img.onerror=()=>rej(new Error('الصورة مش قابلة للقراءة — جرّب صورة JPG أو خد سيلفي من الكاميرا'));
+    setTimeout(()=>rej(new Error('الصورة واخدة وقت طويل في التجهيز — جرّب تاني')),20000);
+    img.src=dataUrl;
+  });
 }
-function fileToSquare(file,size=640,q=0.72){
-  return new Promise((res,rej)=>{const fr=new FileReader();fr.onload=()=>{const img=new Image();
-    img.onload=()=>{const c=document.createElement('canvas');c.width=size;c.height=size;const ctx=c.getContext('2d');
+async function fileToSquare(file,size=900,q=0.75){
+  // 1) أسرع وأخف: createImageBitmap بيعرف يفك معظم صيغ الموبايل
+  try{
+    const bmp=await createImageBitmap(file);
+    const c=document.createElement('canvas');c.width=size;c.height=size;const ctx=c.getContext('2d');
+    const s=Math.min(bmp.width,bmp.height);ctx.drawImage(bmp,(bmp.width-s)/2,(bmp.height-s)/2,s,s,0,0,size,size);
+    const out=c.toDataURL('image/jpeg',q);
+    if(out&&out.length>200)return out;
+  }catch(e){}
+  // 2) الطريقة القديمة عبر <img>
+  const dataUrl=await new Promise((res,rej)=>{
+    const fr=new FileReader();
+    fr.onload=()=>res(fr.result);
+    fr.onerror=()=>rej(new Error('تعذر قراءة الصورة من الجهاز'));
+    fr.readAsDataURL(file);
+  });
+  return await new Promise((res,rej)=>{
+    const img=new Image();
+    img.onload=()=>{try{
+      const c=document.createElement('canvas');c.width=size;c.height=size;const ctx=c.getContext('2d');
       const s=Math.min(img.width,img.height);ctx.drawImage(img,(img.width-s)/2,(img.height-s)/2,s,s,0,0,size,size);
-      res(c.toDataURL('image/jpeg',q))};img.onerror=rej;img.src=fr.result};fr.onerror=rej;fr.readAsDataURL(file)});
+      const out=c.toDataURL('image/jpeg',q);
+      if(!out||out.length<200)return rej(new Error('تعذر تجهيز الصورة'));
+      res(out);
+    }catch(e){rej(new Error('تعذر تجهيز الصورة — جرّب صورة تانية'))}};
+    img.onerror=()=>rej(new Error('الصيغة دي مش مدعومة (زي HEIC) — جرّب صورة JPG أو خد سيلفي من الكاميرا'));
+    setTimeout(()=>rej(new Error('الصورة واخدة وقت طويل في التجهيز — جرّب تاني')),25000);
+    img.src=dataUrl;
+  });
+}
+async function prepareSelfie(src,{isFile=false}={}){
+  let d=src;
+  if(isFile)d=await fileToSquare(src,900,0.75);
+  if(d.length>2.6e6)d=await fileToSquare(dataUrlToFile(d),720,0.6);
+  if(d.length>3.2e6)throw new Error('الصورة لسه كبيرة — خد سيلفي من الكاميرا بدل الرفع');
+  let thumb=null;
+  try{thumb=await shrink(d,200,0.6)}catch(e){thumb=null}
+  return {selfie:d,thumb};
+}
+function dataUrlToFile(d){
+  const m=/^data:([^;,]+);base64,(.+)$/.exec(d||'');
+  if(!m)return null;
+  const bin=atob(m[2]);const u8=new Uint8Array(bin.length);
+  for(let i=0;i<bin.length;i++)u8[i]=bin.charCodeAt(i);
+  return new File([u8],'selfie.jpg',{type:m[1]});
 }
 
 /* ============ geolocation ============ */
@@ -312,6 +371,7 @@ function homeView(){
 
   <div class="card">
     <div class="step"><span class="num ${S.selfie?'done':''}">٣</span><h2>خد سيلفي</h2></div>
+    <div id="photoMsg"></div>
     ${S.selfie?`
       <div class="cam"><img src="${S.selfie}" alt="سيلفي"></div>
       <div class="row" style="margin-top:10px">
@@ -325,8 +385,11 @@ function homeView(){
       </div>
       <div class="row" style="margin-top:10px">
         <button class="btn" onclick="takePhoto()">📸 التقط</button>
-        <label class="btn ghost" style="margin:0;cursor:pointer">ارفع صورة<input type="file" accept="image/*" capture="user" style="display:none" onchange="uploadPhoto(this)"></label>
+        <button class="btn ghost" onclick="openPicker('cam')">📷 صورة بالكاميرا</button>
       </div>
+      <button class="btn ghost" style="margin-top:8px" onclick="openPicker('gal')">🖼️ اختار صورة من المعرض</button>
+      <input id="pickCam" type="file" accept="image/*" capture="user" style="position:absolute;left:-9999px;top:0;width:1px;height:1px;opacity:0" onchange="uploadPhoto(this)">
+      <input id="pickGal" type="file" accept="image/*" style="position:absolute;left:-9999px;top:0;width:1px;height:1px;opacity:0" onchange="uploadPhoto(this)">
       ${S.boot.demo?`<div class="row" style="margin-top:8px"><button class="btn soft" onclick="demoPhoto()">صورة الموظف (تجريبي)</button><button class="btn soft" onclick="demoOther()">صورة شخص تاني (تجريبي)</button></div>`:''}
     `}
   </div>
@@ -415,12 +478,33 @@ async function refreshPos(){
 }
 async function takePhoto(){
   const d=snap();
-  if(!d){alert('الكاميرا مش جاهزة — استنى لحظة أو ارفع صورة');return}
-  S.selfie=d; S.thumb=await shrink(d); stopCam(); render();
+  if(!d){photoError('الكاميرا مش جاهزة — استنى لحظة أو ارفع صورة');return}
+  try{
+    const r=await prepareSelfie(d);
+    S.selfie=r.selfie; S.thumb=r.thumb; stopCam(); render();
+  }catch(e){photoError(e.message)}
+}
+function openPicker(kind){
+  const el=document.getElementById(kind==='cam'?'pickCam':'pickGal');
+  if(!el){photoError('المتصفح مش بيدعم اختيار الصور');return}
+  try{el.click()}
+  catch(e){photoError('تعذر فتح اختيار الصورة — جرّب من إعدادات المتصفح تسمح بالصور')}
 }
 async function uploadPhoto(input){
   const f=input.files&&input.files[0]; if(!f)return;
-  const d=await fileToSquare(f); S.selfie=d; S.thumb=await shrink(d); stopCam(); render();
+  try{
+    const r=await prepareSelfie(f,{isFile:true});
+    S.selfie=r.selfie; S.thumb=r.thumb; stopCam(); render();
+  }catch(e){
+    photoError(e.message);
+    input.value='';
+  }
+}
+function photoError(msg){
+  const box=$('#photoMsg');
+  if(box)box.innerHTML=`<div class="banner bad"><div><b>الصورة مش اتقبلت.</b><br>${esc(msg)}</div></div>`;
+  else alert(msg);
+  statusPill('خطأ في الصورة');
 }
 function demoPos(){
   if(!S.place){alert('اختار المكان الأول');return}
@@ -457,8 +541,9 @@ async function submitAttendance(){
   const btn=$('#submitBtn');
   try{
     if(Date.now()-S.posAt>120000){S.pos=await getPos();S.posAt=Date.now()}
+    if(!S.selfie)throw new Error('مفيش صورة — خد سيلفي الأول');
     statusPill('بيتحقق…');
-    const face=await checkFace();
+    const face=await Promise.race([checkFace(),new Promise(r=>setTimeout(()=>r({status:'unknown',distance:null}),12000))]);
     statusPill('بيسجل…');
     const res=await api('/attendance',{method:'POST',body:{
       employee_id:S.emp.id,place_id:S.place.id,kind:'in',pin:S.pin,
@@ -471,7 +556,7 @@ async function submitAttendance(){
     S.selfie=null;S.thumb=null;S.workNote='';S.workTask='';
   }catch(e){
     S.busy=false;statusPill('خطأ');
-    const box=$('#result'); if(box)box.innerHTML=`<div class="banner bad"><div><b>مش قدرنا نسجل.</b><br>${esc(e.message)}</div></div>`;
+    const box=$('#result'); if(box)box.innerHTML=`<div class="banner bad"><div><b>مش قدرنا نسجل.</b><br>${esc(e.message)}<br><span class="small">جرّب خد سيلفي تاني، أو اتأكد من النت.</span></div></div>`;
     render();
   }
 }
