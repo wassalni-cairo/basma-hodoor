@@ -1,0 +1,68 @@
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import { api } from './api.mjs';
+import { db } from './db.mjs';
+
+const env = { DB: db, DEMO: process.env.DEMO === '1' ? '1' : '0' };
+const PUB = path.join(process.cwd(), 'public');
+
+const TYPES = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.webmanifest': 'application/manifest+json; charset=utf-8',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.svg': 'image/svg+xml',
+  '.css': 'text/css; charset=utf-8',
+  '.ico': 'image/x-icon',
+};
+
+const server = http.createServer(async (req, res) => {
+  const url = new URL(req.url, 'http://' + (req.headers.host || 'localhost'));
+
+  if (url.pathname.startsWith('/api/')) {
+    let body = null;
+    if (req.method === 'POST' || req.method === 'DELETE') {
+      const chunks = [];
+      for await (const c of req) chunks.push(c);
+      try { body = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}'); } catch (e) { body = {}; }
+    }
+    const request = { method: req.method, json: async () => body };
+    try {
+      const r = await api(request, env, url);
+      const headers = {};
+      r.headers.forEach((v, k) => { headers[k] = v; });
+      const buf = Buffer.from(await r.arrayBuffer());
+      res.writeHead(r.status, headers);
+      res.end(buf);
+    } catch (e) {
+      console.error('api error', e);
+      res.writeHead(500, { 'content-type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify({ error: 'حصل خطأ في السيرفر' }));
+    }
+    return;
+  }
+
+  let p = url.pathname;
+  if (p === '/' || p.startsWith('/admin') || p.startsWith('/app')) p = '/index.html';
+  const safe = path.normalize(p).replace(/^(\.\.[/\\])+/, '');
+  const file = path.join(PUB, safe);
+  if (!file.startsWith(PUB)) { res.writeHead(403); res.end('forbidden'); return; }
+  fs.readFile(file, (e, buf) => {
+    if (e) {
+      res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' });
+      res.end('الصفحة غير موجودة');
+      return;
+    }
+    res.writeHead(200, {
+      'content-type': TYPES[path.extname(file)] || 'application/octet-stream',
+      'cache-control': safe === '/index.html' ? 'no-cache' : 'public, max-age=3600',
+    });
+    res.end(buf);
+  });
+});
+
+const port = process.env.PORT || 8080;
+server.listen(port, () => console.log('basma listening on ' + port));
