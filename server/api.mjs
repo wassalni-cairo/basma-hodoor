@@ -1,3 +1,5 @@
+import crypto from 'node:crypto';
+
 // بصمة الحضور — Cloudflare Worker API + static app
 
 const JSON_H = {
@@ -32,10 +34,26 @@ async function getSetting(db, key, dflt) {
   return row ? row.value : dflt;
 }
 
+const PIN_SALT = 'basma-v1';
+const hashPin = (id, pin) => crypto.createHash('sha256').update(id + ':' + pin + ':' + PIN_SALT).digest('hex');
+
+async function setSetting(db, key, value) {
+  await db.prepare('INSERT INTO settings (key,value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value').bind(key, value).run();
+}
+
+async function createSession(db) {
+  const token = crypto.randomBytes(24).toString('hex');
+  const exp = new Date(Date.now() + 30 * 24 * 3600 * 1000).toISOString();
+  await db.prepare('INSERT INTO admin_sessions (token,created_at,expires_at) VALUES (?,?,?)').bind(token, now(), exp).run();
+  return token;
+}
+
 async function requireAdmin(env, url, body) {
-  const key = url.searchParams.get('key') || (body && body.key) || '';
-  const adminKey = await getSetting(env.DB, 'admin_key', '');
-  return !!adminKey && key === adminKey;
+  const t = url.searchParams.get('t') || (body && body.t) || '';
+  if (!t) return false;
+  const row = await env.DB.prepare('SELECT expires_at FROM admin_sessions WHERE token=?').bind(t).first();
+  if (!row) return false;
+  return new Date(row.expires_at).getTime() > Date.now();
 }
 
 
@@ -72,6 +90,44 @@ async function api(request, env, url) {
   let body = null;
   if (method === 'POST' || method === 'DELETE') body = await request.json().catch(() => ({}));
 
+  if (path === '/admin/status' && method === 'GET') {
+    const h = await getSetting(db, 'admin_password_hash', '');
+    return json({ setup: !!h });
+  }
+
+  if (path === '/admin/setup' && method === 'POST') {
+    const pw = String((body || {}).password || '');
+    if (pw.length < 8) return err('الباسورد لازم 8 حروف على الأقل');
+    const existing = await getSetting(db, 'admin_password_hash', '');
+    if (existing) return err('الباسورد متظبط بالفعل', 409);
+    const salt = crypto.randomBytes(16).toString('hex');
+    const hash = crypto.createHash('sha256').update(salt + ':' + pw).digest('hex');
+    await setSetting(db, 'admin_salt', salt);
+    await setSetting(db, 'admin_password_hash', hash);
+    const token = await createSession(db);
+    return json({ ok: true, token });
+  }
+
+  if (path === '/admin/login' && method === 'POST') {
+    const pw = String((body || {}).password || '');
+    const hash = await getSetting(db, 'admin_password_hash', '');
+    const salt = await getSetting(db, 'admin_salt', '');
+    if (!hash) return err('لازم تظبط باسورد الإدارة الأول', 409);
+    const h = crypto.createHash('sha256').update(salt + ':' + pw).digest('hex');
+    if (h !== hash) return err('الباسورد غلط', 401);
+    const token = await createSession(db);
+    return json({ ok: true, token });
+  }
+
+  if (path === '/employee/login' && method === 'POST') {
+    const b = body || {};
+    const e = await db.prepare('SELECT id,pin_hash FROM employees WHERE id=? AND active=1').bind(b.employee_id).first();
+    if (!e) return err('الموظف غير موجود', 404);
+    if (!e.pin_hash) return json({ ok: true, no_pin: true });
+    if (hashPin(e.id, String(b.pin || '')) !== e.pin_hash) return err('الكود غلط', 401);
+    return json({ ok: true });
+  }
+
   if (path === '/bootstrap' && method === 'GET') {
     const places = await db.prepare('SELECT id,name,gov,kind,lat,lng,radius FROM places WHERE active=1 ORDER BY gov,name').all();
     const employees = await db.prepare("SELECT id,name,place_id,COALESCE(code,'') AS code,COALESCE(sector,'') AS sector,COALESCE(gov,'') AS gov FROM employees WHERE active=1 ORDER BY code,name").all();
@@ -99,8 +155,9 @@ async function api(request, env, url) {
 
   if (path === '/attendance' && method === 'POST') {
     const b = body || {};
-    const emp = await db.prepare('SELECT id,name FROM employees WHERE id=? AND active=1').bind(b.employee_id).first();
+    const emp = await db.prepare('SELECT id,name,photo,pin_hash FROM employees WHERE id=? AND active=1').bind(b.employee_id).first();
     if (!emp) return err('الموظف غير موجود', 404);
+    if (emp.pin_hash && hashPin(emp.id, String(b.pin || '')) !== emp.pin_hash) return err('كود الموظف غلط', 401);
     const place = await db.prepare('SELECT * FROM places WHERE id=?').bind(b.place_id).first();
     if (!place) return err('المكان غير موجود', 404);
     const lat = Number(b.lat), lng = Number(b.lng), acc = Number(b.accuracy) || null;
@@ -108,12 +165,14 @@ async function api(request, env, url) {
     const distance = Math.round(hav(lat, lng, place.lat, place.lng));
     const radius = place.radius;
     const inside = distance <= radius;
-    const faceStatus = b.face_status || 'unknown';
+    let faceStatus = b.face_status || 'unknown';
     const faceDistance = b.face_distance == null ? null : Number(b.face_distance);
+    if (!emp.photo && faceStatus !== 'mismatch' && faceStatus !== 'noface') faceStatus = 'noref';
     let status = 'ok', note = '';
     if (!inside) { status = 'outside'; note = 'برّه النطاق'; }
     else if (faceStatus === 'mismatch') { status = 'face_fail'; note = 'الصورة مش مطابقة'; }
     else if (faceStatus === 'noface') { status = 'face_fail'; note = 'مفيش وش واضح في الصورة'; }
+    else if (faceStatus === 'noref') { status = 'ok'; note = 'من غير صورة مرجعية'; }
     else if (faceStatus !== 'match') { status = 'review'; note = 'مطابقة الوش مش متاحة — محتاج مراجعة'; }
 
     const id = uid();
@@ -172,8 +231,9 @@ async function api(request, env, url) {
 
   if (path === '/shift/start' && method === 'POST') {
     const b = body || {};
-    const emp = await db.prepare('SELECT id,name FROM employees WHERE id=? AND active=1').bind(b.employee_id).first();
+    const emp = await db.prepare('SELECT id,name,pin_hash FROM employees WHERE id=? AND active=1').bind(b.employee_id).first();
     if (!emp) return err('الموظف غير موجود', 404);
+    if (emp.pin_hash && hashPin(emp.id, String(b.pin || '')) !== emp.pin_hash) return err('كود الموظف غلط', 401);
     const place = b.place_id ? await db.prepare('SELECT * FROM places WHERE id=?').bind(b.place_id).first() : null;
     const existing = await db.prepare('SELECT id FROM shifts WHERE employee_id=? AND active=1').bind(emp.id).first();
     const ping = Number(await getSetting(db, 'ping_minutes', '5'));
@@ -301,11 +361,11 @@ async function api(request, env, url) {
       if (!b.name || !b.gov || !isFinite(Number(b.lat)) || !isFinite(Number(b.lng))) return err('اكمل بيانات المكان');
       const radius = Math.max(30, Math.min(3000, Number(b.radius) || 200));
       if (b.id) {
-        await db.prepare('UPDATE places SET name=?,gov=?,kind=?,lat=?,lng=?,radius=? WHERE id=?').bind(b.name, b.gov, b.kind || 'محكمة', Number(b.lat), Number(b.lng), radius, b.id).run();
+        await db.prepare('UPDATE places SET name=?,gov=?,kind=?,lat=?,lng=?,radius=?,coords_verified=? WHERE id=?').bind(b.name, b.gov, b.kind || 'محكمة', Number(b.lat), Number(b.lng), radius, b.coords_verified ? 1 : 0, b.id).run();
         return json({ ok: true, id: b.id });
       }
       const id = uid();
-      await db.prepare('INSERT INTO places (id,name,gov,kind,lat,lng,radius,active,created_at) VALUES (?,?,?,?,?,?,?,1,?)').bind(id, b.name, b.gov, b.kind || 'محكمة', Number(b.lat), Number(b.lng), radius, now()).run();
+      await db.prepare('INSERT INTO places (id,name,gov,kind,lat,lng,radius,active,created_at,coords_verified) VALUES (?,?,?,?,?,?,?,1,?,?)').bind(id, b.name, b.gov, b.kind || 'محكمة', Number(b.lat), Number(b.lng), radius, now(), b.coords_verified ? 1 : 0).run();
       return json({ ok: true, id });
     }
 
@@ -320,11 +380,12 @@ async function api(request, env, url) {
       if (b.id) {
         if (b.photo) await db.prepare('UPDATE employees SET name=?,phone=?,place_id=?,photo=?,thumb=?,code=?,sector=?,gov=? WHERE id=?').bind(b.name, b.phone || null, b.place_id || null, b.photo, b.thumb || null, b.code || null, b.sector || null, b.gov || null, b.id).run();
         else await db.prepare('UPDATE employees SET name=?,phone=?,place_id=?,code=?,sector=?,gov=? WHERE id=?').bind(b.name, b.phone || null, b.place_id || null, b.code || null, b.sector || null, b.gov || null, b.id).run();
+        if (b.pin && String(b.pin).trim()) await db.prepare('UPDATE employees SET pin_hash=? WHERE id=?').bind(hashPin(b.id, String(b.pin).trim()), b.id).run();
         return json({ ok: true, id: b.id });
       }
-      if (!b.photo) return err('لازم صورة مرجعية للموظف');
       const id = uid();
-      await db.prepare('INSERT INTO employees (id,name,phone,place_id,photo,thumb,active,created_at,code,sector,gov) VALUES (?,?,?,?,?,?,1,?,?,?,?)').bind(id, b.name, b.phone || null, b.place_id || null, b.photo, b.thumb || null, now(), b.code || null, b.sector || null, b.gov || null).run();
+      const pin = (b.pin && String(b.pin).trim()) || (b.code ? String(b.code).slice(-4) : '1234');
+      await db.prepare('INSERT INTO employees (id,name,phone,place_id,photo,thumb,active,created_at,code,sector,gov,pin_hash) VALUES (?,?,?,?,?,?,1,?,?,?,?,?)').bind(id, b.name, b.phone || null, b.place_id || null, b.photo || null, b.thumb || null, now(), b.code || null, b.sector || null, b.gov || null, hashPin(id, pin)).run();
       return json({ ok: true, id });
     }
 
