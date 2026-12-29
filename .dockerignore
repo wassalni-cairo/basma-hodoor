@@ -1,0 +1,4 @@
+node_modules
+.git
+*.mjs.bak
+tmp
