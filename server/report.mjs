@@ -43,7 +43,7 @@ function dateRange(from, to) {
 export async function buildRows(db, opts) {
   const from = opts.from, to = opts.to;
   const dates = dateRange(from, to);
-  const winStart = opts.winStart || '09:00', winEnd = opts.winEnd || '10:00';
+  const winStart = opts.winStart || '09:00', winEnd = opts.winEnd || '24:00';
 
   let empSql = 'SELECT id,name,COALESCE(code,\'\') AS code,COALESCE(sector,\'\') AS sector,COALESCE(gov,\'\') AS gov FROM employees WHERE active=1';
   const empArgs = [];
