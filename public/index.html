@@ -342,7 +342,7 @@ function homeView(){
 function pinView(){
   return `<div class="card">
     <h1>كود الدخول</h1>
-    <p class="sub" style="margin-bottom:12px">${esc(S.emp.name)} — اكتب الكود بتاعك (آخر ٤ أرقام من كود الموظف لو مش متغير).</p>
+    <p class="sub" style="margin-bottom:12px">${esc(S.emp.name)} — اكتب كود الموظف بتاعك زي ما هو في تقرير الحضور.</p>
     <div class="field"><label>الكود</label><input id="pinInp" type="tel" inputmode="numeric" maxlength="6" autocomplete="off"></div>
     <button class="btn" onclick="checkPin()">دخول</button>
     <button class="btn ghost" style="margin-top:8px" onclick="switchEmp()">مش انا — رجوع</button>
@@ -799,7 +799,7 @@ function editEmployee(id){
     </div>
     <div class="field"><label>الاسم (ثلاثي)</label><input id="eName" value="${esc(e.name)}"></div>
     <div class="field"><label>المحافظة</label><input id="eGov" value="${esc(e.gov||'')}" placeholder="القاهرة / المنصورة / قنا …"></div>
-    <div class="field"><label>كود الدخول (4-6 أرقام) — سيبها فاضية عشان يفضل زي ما هو</label><input id="ePin" inputmode="numeric" maxlength="6" placeholder="مثال: 6529"></div>
+    <div class="field"><label>كود الدخول (نفس كود الموظف في التقرير) — سيبها فاضية عشان يفضل زي ما هو</label><input id="ePin" inputmode="numeric" maxlength="6" placeholder="مثال: 6529"></div>
     <div class="field"><label>الموبايل</label><input id="ePhone" value="${esc(e.phone||'')}" inputmode="tel"></div>
     <div class="field"><label>المكان الأساسي (اختياري)</label><select id="ePlace"><option value="">—</option>${ps.map(p=>`<option value="${p.id}" ${e.place_id===p.id?'selected':''}>${esc(p.name)}</option>`).join('')}</select></div>
     <div class="field"><label>صورة مرجعية للوش ${id?'(سيبها فاضية لو مش عايز تغيرها)':''}</label>
