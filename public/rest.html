@@ -669,7 +669,7 @@ async function saveSettings(){
   }catch(e){$('#setMsg').innerHTML=`<div class="banner bad"><div>${esc(e.message)}</div></div>`}
 }
 function editPlace(p){
-  p=p||{name:'',gov:'القاهرة',kind:'محكمة',lat:'',lng:'',radius:200};
+  p=p||{name:'',gov:'القاهرة',kind:'محكمة',lat:'',lng:'',radius:50};
   sheet(`<h2>${p.id?'تعديل مكان':'مكان جديد'}</h2>
     <div class="field"><label>الاسم</label><input id="pName" value="${esc(p.name)}" placeholder="محكمة جنوب القاهرة"></div>
     <div class="row">
