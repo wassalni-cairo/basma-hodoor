@@ -187,7 +187,19 @@ async function api(request, env, url) {
     const faceDistance = b.face_distance == null ? null : Number(b.face_distance);
     if (!emp.photo && faceStatus !== 'mismatch' && faceStatus !== 'noface') faceStatus = 'noref';
     let status = 'ok', note = '';
-    if (!inside) { status = 'outside'; note = 'برّه النطاق'; }
+    if (!inside) {
+      status = 'outside';
+      note = `برّه النطاق — المسافة ${distance} متر والنطاق المسموح ${radius} متر`;
+      try {
+        const near = await db.prepare('SELECT name, gov, lat, lng FROM places WHERE active=1').all();
+        let best = null;
+        for (const p of near.results || []) {
+          const d = Math.round(hav(lat, lng, p.lat, p.lng));
+          if (!best || d < best.d) best = { name: p.name, gov: p.gov, d };
+        }
+        if (best) note += ` — أقرب مكان: ${best.name} (${best.gov}) على بعد ${best.d} متر`;
+      } catch (e) {}
+    }
     else if (faceStatus === 'mismatch') { status = 'face_fail'; note = 'الصورة مش مطابقة'; }
     else if (faceStatus === 'noface') { status = 'face_fail'; note = 'مفيش وش واضح في الصورة'; }
     else if (faceStatus === 'noref') { status = 'ok'; note = 'من غير صورة مرجعية'; }
