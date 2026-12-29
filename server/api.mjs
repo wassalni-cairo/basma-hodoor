@@ -344,6 +344,25 @@ async function api(request, env, url) {
     });
   }
 
+  if (path === '/admin/password' && method === 'POST') {
+    if (!(await requireAdmin(env, url, body))) return err('الجلسة انتهت — سجّل الدخول تاني', 401);
+    const b = body || {};
+    const current = String(b.current || '');
+    const next = String(b.next || '');
+    if (next.length < 8) return err('الباسورد الجديد لازم 8 حروف على الأقل');
+    const hash = await getSetting(db, 'admin_password_hash', '');
+    const salt = await getSetting(db, 'admin_salt', '');
+    const cur = crypto.createHash('sha256').update(salt + ':' + current).digest('hex');
+    if (cur !== hash) return err('الباسورد الحالي غلط', 401);
+    const nsalt = crypto.randomBytes(16).toString('hex');
+    const nhash = crypto.createHash('sha256').update(nsalt + ':' + next).digest('hex');
+    await setSetting(db, 'admin_salt', nsalt);
+    await setSetting(db, 'admin_password_hash', nhash);
+    await db.prepare('DELETE FROM admin_sessions').run();
+    const token = await createSession(db);
+    return json({ ok: true, token });
+  }
+
   if (path.startsWith('/admin/')) {
     if (!(await requireAdmin(env, url, body))) return err('مفتاح الإدارة غلط', 401);
 
