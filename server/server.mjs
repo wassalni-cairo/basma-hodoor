@@ -25,9 +25,25 @@ const server = http.createServer(async (req, res) => {
   if (url.pathname.startsWith('/api/')) {
     let body = null;
     if (req.method === 'POST' || req.method === 'DELETE') {
+      const MAX = 15 * 1024 * 1024; // 15 MB — صور الموبايل بعد الضغط أقل من ده بكتير
       const chunks = [];
-      for await (const c of req) chunks.push(c);
-      try { body = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}'); } catch (e) { body = {}; }
+      let size = 0, tooBig = false;
+      for await (const c of req) {
+        size += c.length;
+        if (size > MAX) { tooBig = true; break; }
+        chunks.push(c);
+      }
+      if (tooBig) {
+        res.writeHead(413, { 'content-type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify({ error: 'الصورة كبيرة أوي — خد سيلفي تاني أو جرّب صورة أصغر' }));
+        return;
+      }
+      try { body = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}'); }
+      catch (e) {
+        res.writeHead(400, { 'content-type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify({ error: 'البيانات اللي وصلت للسيرفر مش مكتملة — جرّب تاني' }));
+        return;
+      }
     }
     const request = { method: req.method, json: async () => body };
     try {
