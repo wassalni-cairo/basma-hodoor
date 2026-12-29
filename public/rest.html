@@ -1,4 +1,43 @@
 <body>
+<div id="bootShell" style="max-width:520px;margin:40px auto;padding:22px 16px;text-align:center;font-family:system-ui,sans-serif;direction:rtl">
+  <div style="font-size:34px">🔵</div>
+  <h1 style="font-size:18px;margin:10px 0 6px">بيتم التحميل…</h1>
+  <p id="bootShellTxt" style="color:#666;font-size:14px;margin:0">استنى شوية — أول فتح في اليوم ممكن ياخد لحد دقيقة.</p>
+  <button onclick="location.reload()" style="margin-top:16px;padding:12px 22px;border:0;border-radius:12px;background:#0d7c6a;color:#fff;font-size:15px">🔄 جرّب تاني</button>
+</div>
+<noscript><div style="max-width:520px;margin:40px auto;padding:22px 16px;text-align:center;direction:rtl;font-family:system-ui">
+  <h1 style="font-size:18px">لازم تفعّل الجافاسكريبت</h1>
+  <p style="color:#666">التطبيق محتاج الجافاسكريبت عشان يشتغل. فعّله من إعدادات المتصفح وجرّب تاني.</p></div></noscript>
+<script>
+function bootFail(msg){
+  try{
+    var box=document.getElementById('bootShell');
+    if(!box)return;
+    box.innerHTML='<div style="font-size:34px">⚠️</div><h1 style="font-size:18px;margin:10px 0 6px">حصل خطأ في التحميل</h1><p style="color:#666;font-size:13px">'+String(msg||'خطأ غير معروف')+'</p><button onclick="location.reload()" style="margin-top:16px;padding:12px 22px;border:0;border-radius:12px;background:#0d7c6a;color:#fff;font-size:15px">🔄 جرّب تاني</button>';
+  }catch(e){}
+}
+window.addEventListener('error',function(ev){bootFail((ev&&ev.message)||'')});
+window.addEventListener('unhandledrejection',function(ev){bootFail((ev&&ev.reason&&ev.reason.message)||'')});
+setTimeout(function(){
+  try{
+    var app=document.getElementById('app');
+    var painted=app&&app.innerHTML&&app.innerHTML.length>200;
+    if(painted)return;
+    if(sessionStorage.getItem('basma_healed')==='1')return;
+    sessionStorage.setItem('basma_healed','1');
+    var done=false;
+    var go=function(){if(done)return;done=true;location.reload()};
+    if(navigator.serviceWorker&&navigator.serviceWorker.getRegistrations){
+      navigator.serviceWorker.getRegistrations().then(function(rs){
+        return Promise.all(rs.map(function(x){return x.unregister()}));
+      }).then(function(){
+        if(window.caches&&caches.keys)return caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k)}))});
+      }).then(go).catch(go);
+      setTimeout(go,3000);
+    }else{go()}
+  }catch(e){}
+},6000);
+</script>
 <header class="topbar">
   <div class="brand">
     <span class="mark"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 10a2 2 0 0 0-2 2c0 1.02-.1 2.51-.26 4"/><path d="M14 13.12c0 2.38 0 6.38-1 8.88"/><path d="M17.29 21.02c.12-.6.43-2.3.5-3.02"/><path d="M2 12a10 10 0 0 1 18-6"/><path d="M21.8 16c.2-2 .131-5.354 0-6"/><path d="M5 19.5C5.5 18 6 15 6 12a6 6 0 0 1 .34-2"/><path d="M8.65 22c.21-.66.45-1.32.57-2"/><path d="M9 6.8a6 6 0 0 1 9 5.2v2"/></svg></span>
@@ -1195,6 +1234,7 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&S.shift&&
     }
     if(!location.hash)location.hash='#/';
     clearInterval(bootTimer);
+    const bs=document.getElementById('bootShell'); if(bs)bs.remove();
     render();
   }catch(e){
     clearInterval(bootTimer);
