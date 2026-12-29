@@ -30,7 +30,7 @@ async function api(path,{method='GET',body}={}){
   return j;
 }
 const S={boot:null,emp:null,place:null,pos:null,posAt:0,selfie:null,thumb:null,face:null,busy:false,
-  adminKey:null,adminTab:'daily',daily:null,dailyDate:null,records:[],overview:null,map:null,markers:[],trail:null,mapTimer:null,
+  adminKey:null,adminSetup:null,adminTab:'daily',daily:null,dailyDate:null,pin:null,pinErr:'',records:[],overview:null,map:null,markers:[],trail:null,mapTimer:null,
   shift:null,timer:null,pingTimer:null,lastPing:null,sheet:null,logDate:null};
 
 /* ============ routing ============ */
@@ -114,7 +114,8 @@ const vecDist=(a,b)=>{let s=0;for(let i=0;i<a.length;i++){const d=a[i]-b[i];s+=d
 const fdKey=(id)=>'basma_fd_'+id;
 async function refDescriptor(empId){
   try{const c=localStorage.getItem(fdKey(empId));if(c)return JSON.parse(c)}catch(e){}
-  const r=await api('/employee-photo?id='+encodeURIComponent(empId));
+  let r;
+  try{ r=await api('/employee-photo?id='+encodeURIComponent(empId)); }catch(e){ return null }
   const d=await descriptor(r.photo);
   if(d){try{localStorage.setItem(fdKey(empId),JSON.stringify(d))}catch(e){}}
   return d;
@@ -126,7 +127,7 @@ async function checkFace(){
   const sd=await descriptor(S.selfie);
   if(!sd)return{status:'noface',distance:null};
   const rd=await refDescriptor(S.emp.id);
-  if(!rd)return{status:'unknown',distance:null};
+  if(!rd)return{status:'noref',distance:null};
   const d=vecDist(sd,rd);
   const thr=(S.boot&&S.boot.settings.face_threshold)||0.55;
   return{status:d<=thr?'match':'mismatch',distance:d};
@@ -136,6 +137,7 @@ async function checkFace(){
 function homeView(){
   const places=S.boot.places, emp=S.emp;
   if(!emp)return pickEmployeeView();
+  if(!S.pin)return pinView();
   const govs=[...new Set(places.map(p=>p.gov))];
   const dist=S.pos&&S.place?Math.round(hav(S.pos.lat,S.pos.lng,S.place.lat,S.place.lng)):null;
   const inside=dist!=null&&S.place?dist<=S.place.radius:null;
@@ -211,6 +213,28 @@ function homeView(){
   <div id="result" style="margin-top:12px"></div>`;
 }
 
+
+function pinView(){
+  return `<div class="card">
+    <h1>كود الدخول</h1>
+    <p class="sub" style="margin-bottom:12px">${esc(S.emp.name)} — اكتب الكود بتاعك (آخر ٤ أرقام من كود الموظف لو مش متغير).</p>
+    <div class="field"><label>الكود</label><input id="pinInp" type="tel" inputmode="numeric" maxlength="6" autocomplete="off"></div>
+    <button class="btn" onclick="checkPin()">دخول</button>
+    <button class="btn ghost" style="margin-top:8px" onclick="switchEmp()">مش انا — رجوع</button>
+    <div id="pinMsg" style="margin-top:10px">${S.pinErr?`<div class="banner bad"><div>${esc(S.pinErr)}</div></div>`:''}</div>
+  </div>`;
+}
+async function checkPin(){
+  const v=($('#pinInp').value||'').trim();
+  if(!v)return;
+  try{
+    await api('/employee/login',{method:'POST',body:{employee_id:S.emp.id,pin:v}});
+    S.pin=v; S.pinErr=''; localStorage.setItem('basma_pin_'+S.emp.id,v);
+    render();
+  }catch(e){
+    S.pinErr=e.message; render();
+  }
+}
 function pickEmployeeView(){
   return `<div class="card"><h1>مين انت؟</h1><p class="sub" style="margin-bottom:12px">اختار اسمك مرة واحدة وهيفضل محفوظ على الجهاز.</p>
   <div class="list">${S.boot.employees.map(e=>`<div class="item" onclick="setEmp('${e.id}')"><span class="ic">👤</span><div><div class="t">${esc(e.name)}</div></div><span class="go">›</span></div>`).join('')||'<div class="empty">مفيش موظفين مسجلين</div>'}</div></div>`;
@@ -232,8 +256,8 @@ function openPlaces(){
   sheet(`<h2>اختار المكان</h2><p class="sub" style="margin-bottom:12px">${places.length} مكان في ${Object.keys(byGov).length} محافظة</p>${body}`);
 }
 function pickPlace(id){S.place=S.boot.places.find(p=>p.id===id);S.pos=null;closeSheet();render()}
-function switchEmp(){localStorage.removeItem('basma_emp');S.emp=null;S.selfie=null;stopCam();render()}
-function setEmp(id){S.emp=S.boot.employees.find(e=>e.id===id);localStorage.setItem('basma_emp',id);render()}
+function switchEmp(){localStorage.removeItem('basma_emp');S.emp=null;S.pin=null;S.selfie=null;stopCam();render()}
+function setEmp(id){S.emp=S.boot.employees.find(e=>e.id===id);S.pin=localStorage.getItem('basma_pin_'+id)||null;S.pinErr='';localStorage.setItem('basma_emp',id);render()}
 
 async function refreshPos(){
   const box=$('#posMsg'); if(box)box.innerHTML='<div class="small">⏳ جاري تحديد الموقع…</div>';
@@ -285,7 +309,7 @@ async function submitAttendance(){
     const face=await checkFace();
     statusPill('بيسجل…');
     const res=await api('/attendance',{method:'POST',body:{
-      employee_id:S.emp.id,place_id:S.place.id,kind:'in',
+      employee_id:S.emp.id,place_id:S.place.id,kind:'in',pin:S.pin,
       lat:S.pos.lat,lng:S.pos.lng,accuracy:S.pos.accuracy,
       selfie:S.selfie,thumb:S.thumb,face_status:face.status,face_distance:face.distance}});
     S.busy=false;S.face=face;
@@ -367,7 +391,7 @@ async function startShift(){
   try{
     if(box)box.innerHTML='<div class="small">⏳ بنجيب موقعك…</div>';
     const p=await getPos().catch(()=>null);
-    const r=await api('/shift/start',{method:'POST',body:{employee_id:S.emp.id,place_id:S.place?S.place.id:null,lat:p&&p.lat,lng:p&&p.lng,accuracy:p&&p.accuracy}});
+    const r=await api('/shift/start',{method:'POST',body:{employee_id:S.emp.id,pin:S.pin,place_id:S.place?S.place.id:null,lat:p&&p.lat,lng:p&&p.lng,accuracy:p&&p.accuracy}});
     S.shift={id:r.shift_id,start_ts:new Date().toISOString(),place_name:S.place?S.place.name:'',ping_count:p?1:0,last_ping_ts:new Date().toISOString()};
     S.lastPing=Date.now();
     schedulePings(r.ping_minutes||S.boot.settings.ping_minutes);
@@ -409,9 +433,16 @@ function tickTimer(){
 /* ============ admin ============ */
 function adminView(){
   if(!S.adminKey){
-    return `<div class="card"><h1>لوحة الإدارة</h1><p class="sub" style="margin-bottom:12px">اكتب مفتاح الإدارة (بيوصلك من اللي عمل التطبيق).</p>
-      <div class="field"><label>مفتاح الإدارة</label><input id="keyInp" type="password" placeholder="••••••••"></div>
-      <button class="btn" onclick="saveKey()">دخول</button><div id="keyMsg"></div></div>`;
+    if(S.adminSetup===null) return '<div class="card"><div class="small">⏳ جاري التحميل…</div></div>';
+    const isSetup = S.adminSetup===false;
+    return `<div class="card">
+      <h1>${isSetup?'ظبط باسورد الإدارة':'لوحة الإدارة'}</h1>
+      <p class="sub" style="margin-bottom:12px">${isSetup?'اختار باسورد قوي (8 حروف على الأقل). الباسورد ده ليك انت لوحدك، مش بيتشارك مع الموظفين.':'اكتب باسورد الإدارة.'}</p>
+      <div class="field"><label>الباسورد</label><input id="pwInp" type="password" autocomplete="current-password"></div>
+      ${isSetup?'<div class="field"><label>تأكيد الباسورد</label><input id="pw2Inp" type="password"></div>':''}
+      <button class="btn" onclick="adminAuth(${isSetup})">${isSetup?'حفظ ودخول':'دخول'}</button>
+      <div id="pwMsg" style="margin-top:10px"></div>
+    </div>`;
   }
   const tabs=[['daily','الحضور اليومي'],['log','السجل'],['live','الخريطة الحية'],['places','الأماكن'],['staff','الموظفين'],['set','الإعدادات']];
   const tabHtml=tabs.map(([k,l])=>`<button class="tab ${S.adminTab===k?'on':''}" onclick="setTab('${k}')">${l}</button>`).join('');
@@ -425,9 +456,17 @@ function adminView(){
   return `<div class="tabs">${tabHtml}</div>${body}`;
 }
 function setTab(t){S.adminTab=t;if(S.mapTimer){clearInterval(S.mapTimer);S.mapTimer=null}render();if(t==='live')loadLive();if(t==='log')loadLog();if(t==='daily')loadDaily();if((t==='staff'||t==='places')&&!S.overview)loadAdmin()}
-function saveKey(){
-  const v=$('#keyInp').value.trim(); if(!v)return;
-  S.adminKey=v; localStorage.setItem('basma_key',v); render(); loadAdmin();
+async function adminAuth(isSetup){
+  const pw=$('#pwInp').value;
+  if(isSetup && pw!==$('#pw2Inp').value){$('#pwMsg').innerHTML='<div class="banner bad"><div>الباسوردين مش زي بعض</div></div>';return}
+  try{
+    const r=await api(isSetup?'/admin/setup':'/admin/login',{method:'POST',body:{password:pw}});
+    S.adminKey=r.token; localStorage.setItem('basma_admin_token',r.token);
+    render(); loadAdmin();
+  }catch(e){$('#pwMsg').innerHTML=`<div class="banner bad"><div>${esc(e.message)}</div></div>`}
+}
+async function adminLogout(){
+  localStorage.removeItem('basma_admin_token'); S.adminKey=null; S.overview=null; S.daily=null; render();
 }
 function logTab(){
   const recs=S.records||[];
@@ -447,7 +486,7 @@ function logTab(){
       <button class="btn ghost" style="max-width:110px" onclick="loadLog()">تحديث</button>
     </div>
     <div class="row" style="margin-top:10px">
-      <a class="btn soft" style="text-align:center" href="/api/export.csv?key=${encodeURIComponent(S.adminKey)}&from=${S.logDate||todayISO()}&to=${S.logDate||todayISO()}">⬇ تصدير إكسل (CSV)</a>
+      <a class="btn soft" style="text-align:center" href="/api/export.csv?t=${encodeURIComponent(S.adminKey)}&from=${S.logDate||todayISO()}&to=${S.logDate||todayISO()}">⬇ تصدير إكسل (CSV)</a>
     </div>
     <div class="hr"></div>
     <div class="row" style="text-align:center">
@@ -469,7 +508,7 @@ function dailyTab(){
       <div class="field" style="margin:0"><label>التاريخ</label><input type="date" id="dailyDate" value="${d.date}" onchange="S.dailyDate=this.value;loadDaily()"></div>
       <button class="btn ghost" style="max-width:110px" onclick="loadDaily()">تحديث</button>
     </div>
-    <a class="btn soft" style="margin-top:10px;text-align:center;display:flex" href="/api/daily.csv?key=${encodeURIComponent(S.adminKey)}&date=${d.date}">⬇ تصدير التقرير (CSV عربي)</a>
+    <a class="btn soft" style="margin-top:10px;text-align:center;display:flex" href="/api/daily.csv?t=${encodeURIComponent(S.adminKey)}&date=${d.date}">⬇ تصدير التقرير (CSV عربي)</a>
     <div class="hr"></div>
     <div class="row" style="text-align:center">
       <div><div class="big" style="font-size:22px">${d.total}</div><div class="small">إجمالي الموظفين</div></div>
@@ -509,14 +548,14 @@ function editStatus(id,name,cur){
 }
 async function saveStatus(id){
   const st=$('#stInp').value.trim();
-  try{await api('/daily/status?key='+encodeURIComponent(S.adminKey),{method:'POST',body:{employee_id:id,date:(S.daily&&S.daily.date)||todayISO(),status:st}});closeSheet();loadDaily()}catch(e){alert(e.message)}
+  try{await api('/daily/status?t='+encodeURIComponent(S.adminKey),{method:'POST',body:{employee_id:id,date:(S.daily&&S.daily.date)||todayISO(),status:st}});closeSheet();loadDaily()}catch(e){alert(e.message)}
 }
 async function clearStatus(id){
-  try{await api('/daily/status?key='+encodeURIComponent(S.adminKey),{method:'POST',body:{employee_id:id,date:(S.daily&&S.daily.date)||todayISO(),status:''}});closeSheet();loadDaily()}catch(e){alert(e.message)}
+  try{await api('/daily/status?t='+encodeURIComponent(S.adminKey),{method:'POST',body:{employee_id:id,date:(S.daily&&S.daily.date)||todayISO(),status:''}});closeSheet();loadDaily()}catch(e){alert(e.message)}
 }
 async function loadDaily(){
   if(!S.adminKey)return;
-  try{S.daily=await api('/daily?key='+encodeURIComponent(S.adminKey)+'&date='+(S.dailyDate||todayISO()));render()}catch(e){}
+  try{S.daily=await api('/daily?t='+encodeURIComponent(S.adminKey)+'&date='+(S.dailyDate||todayISO()));render()}catch(e){}
 }
 function liveTab(){
   return `<div class="card">
@@ -535,7 +574,7 @@ function placesTab(){
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px"><h2>الأماكن (${ps.length})</h2><button class="btn soft sm" onclick="editPlace()">+ مكان جديد</button></div>
     <div class="list">${ps.map(p=>`<div class="item" onclick='editPlace(${JSON.stringify(p).replace(/'/g,'&#39;')})'>
       <span class="ic">${p.kind==='قسم'?'🚔':'🏛️'}</span>
-      <div><div class="t">${esc(p.name)}</div><div class="d">${esc(p.gov)} · ${p.lat.toFixed(4)}, ${p.lng.toFixed(4)} · نطاق ${p.radius} م</div></div>
+      <div><div class="t">${esc(p.name)}</div><div class="d">${esc(p.gov)} · ${p.lat.toFixed(4)}, ${p.lng.toFixed(4)} · نطاق ${p.radius} م ${p.coords_verified?'':'· <span style="color:#b45309">إحداثيات تقديرية</span>'}</div></div>
       <span class="go">تعديل</span></div>`).join('')||'<div class="empty">مفيش أماكن</div>'}</div>
   </div>`;
 }
@@ -559,13 +598,13 @@ function settingsTab(){
     <div id="setMsg" style="margin-top:10px"></div>
     <div class="hr"></div>
     <p class="small">مفتاح الإدارة محفوظ على الجهاز ده بس. لو عايز تشارك اللوحة مع حد، ابعتهوله مع اللينك.</p>
-    <button class="btn ghost" onclick="localStorage.removeItem('basma_key');S.adminKey=null;render()">خروج</button>
+    <button class="btn ghost" onclick="adminLogout()">خروج من لوحة الإدارة</button>
   </div>`;
 }
 async function saveSettings(){
   const ping=Number($('#setPing').value),thr=Number($('#setThr').value);
   try{
-    await api('/admin/settings?key='+encodeURIComponent(S.adminKey),{method:'POST',body:{ping_minutes:ping,face_threshold:thr}});
+    await api('/admin/settings?t='+encodeURIComponent(S.adminKey),{method:'POST',body:{ping_minutes:ping,face_threshold:thr}});
     $('#setMsg').innerHTML='<div class="banner ok"><div>تم الحفظ</div></div>';
     if(S.boot)S.boot.settings.ping_minutes=ping;
   }catch(e){$('#setMsg').innerHTML=`<div class="banner bad"><div>${esc(e.message)}</div></div>`}
@@ -583,6 +622,7 @@ function editPlace(p){
       <div class="field"><label>خط الطول</label><input id="pLng" value="${p.lng}" inputmode="decimal"></div>
     </div>
     <div class="field"><label>نصف القطر (متر)</label><input id="pRad" type="number" value="${p.radius}"></div>
+    <div class="field"><label><input type="checkbox" id="pVer" ${p.coords_verified?'checked':''} style="width:auto;margin-inline-end:6px">الإحداثيات مراجعة ومظبوطة</label></div>
     <div class="row">
       <button class="btn ghost" onclick="useMyLoc()">استخدم موقعي الحالي</button>
       <button class="btn" onclick="savePlace('${p.id||''}')">حفظ</button>
@@ -594,13 +634,13 @@ async function useMyLoc(){
   catch(e){alert(e.message)}
 }
 async function savePlace(id){
-  const body={id:id||undefined,name:$('#pName').value.trim(),gov:$('#pGov').value.trim(),kind:$('#pKind').value,lat:Number($('#pLat').value),lng:Number($('#pLng').value),radius:Number($('#pRad').value)};
-  try{await api('/admin/place?key='+encodeURIComponent(S.adminKey),{method:'POST',body});closeSheet();await loadAdmin()}
+  const body={id:id||undefined,name:$('#pName').value.trim(),gov:$('#pGov').value.trim(),kind:$('#pKind').value,lat:Number($('#pLat').value),lng:Number($('#pLng').value),radius:Number($('#pRad').value),coords_verified:$('#pVer').checked?1:0};
+  try{await api('/admin/place?t='+encodeURIComponent(S.adminKey),{method:'POST',body});closeSheet();await loadAdmin()}
   catch(e){alert(e.message)}
 }
 async function delPlace(id){
   if(!confirm('حذف المكان؟'))return;
-  try{await api('/admin/place?key='+encodeURIComponent(S.adminKey),{method:'DELETE',body:{id}});closeSheet();await loadAdmin()}catch(e){alert(e.message)}
+  try{await api('/admin/place?t='+encodeURIComponent(S.adminKey),{method:'DELETE',body:{id}});closeSheet();await loadAdmin()}catch(e){alert(e.message)}
 }
 function editEmployee(id){
   const e=((S.overview&&S.overview.employees)||[]).find(x=>x.id===id)||{name:'',phone:'',place_id:''};
@@ -612,6 +652,7 @@ function editEmployee(id){
     </div>
     <div class="field"><label>الاسم (ثلاثي)</label><input id="eName" value="${esc(e.name)}"></div>
     <div class="field"><label>المحافظة</label><input id="eGov" value="${esc(e.gov||'')}" placeholder="القاهرة / المنصورة / قنا …"></div>
+    <div class="field"><label>كود الدخول (4-6 أرقام) — سيبها فاضية عشان يفضل زي ما هو</label><input id="ePin" inputmode="numeric" maxlength="6" placeholder="مثال: 6529"></div>
     <div class="field"><label>الموبايل</label><input id="ePhone" value="${esc(e.phone||'')}" inputmode="tel"></div>
     <div class="field"><label>المكان الأساسي (اختياري)</label><select id="ePlace"><option value="">—</option>${ps.map(p=>`<option value="${p.id}" ${e.place_id===p.id?'selected':''}>${esc(p.name)}</option>`).join('')}</select></div>
     <div class="field"><label>صورة مرجعية للوش ${id?'(سيبها فاضية لو مش عايز تغيرها)':''}</label>
@@ -632,20 +673,20 @@ async function empPhoto(input){
   const h=$('#ePhotoHint'); if(h)h.style.display='none';
 }
 async function saveEmployee(id){
-  const body={id:id||undefined,name:$('#eName').value.trim(),phone:$('#ePhone').value.trim(),place_id:$('#ePlace').value||null,code:$('#eCode').value.trim(),sector:$('#eSector').value,gov:$('#eGov').value.trim()};
+  const body={id:id||undefined,name:$('#eName').value.trim(),phone:$('#ePhone').value.trim(),place_id:$('#ePlace').value||null,code:$('#eCode').value.trim(),sector:$('#eSector').value,gov:$('#eGov').value.trim(),pin:($('#ePin')&&$('#ePin').value.trim())||''};
   if(pendingEmpPhoto){body.photo=pendingEmpPhoto;body.thumb=await shrink(pendingEmpPhoto,200)}
-  try{await api('/admin/employee?key='+encodeURIComponent(S.adminKey),{method:'POST',body});pendingEmpPhoto=null;closeSheet();await loadAdmin()}
+  try{await api('/admin/employee?t='+encodeURIComponent(S.adminKey),{method:'POST',body});pendingEmpPhoto=null;closeSheet();await loadAdmin()}
   catch(e){alert(e.message)}
 }
 async function delEmployee(id){
   if(!confirm('حذف الموظف؟'))return;
-  try{await api('/admin/employee?key='+encodeURIComponent(S.adminKey),{method:'DELETE',body:{id}});closeSheet();await loadAdmin()}catch(e){alert(e.message)}
+  try{await api('/admin/employee?t='+encodeURIComponent(S.adminKey),{method:'DELETE',body:{id}});closeSheet();await loadAdmin()}catch(e){alert(e.message)}
 }
 
 async function loadAdmin(){
   if(!S.adminKey)return;
   try{
-    S.overview=await api('/admin/overview?key='+encodeURIComponent(S.adminKey));
+    S.overview=await api('/admin/overview?t='+encodeURIComponent(S.adminKey));
     render();
     if(S.adminTab==='daily')loadDaily();
     if(S.adminTab==='log')loadLog();
@@ -663,7 +704,7 @@ async function loadLog(){
 async function loadLive(){
   if(!S.adminKey)return;
   let data;
-  try{data=await api('/live?key='+encodeURIComponent(S.adminKey))}catch(e){return}
+  try{data=await api('/live?t='+encodeURIComponent(S.adminKey))}catch(e){return}
   const list=$('#liveList');
   const sh=data.shifts||[];
   if(list){
@@ -712,7 +753,7 @@ function dotIcon(color,glyph){
 }
 async function showTrail(empId,name){
   try{
-    const r=await api('/trail?key='+encodeURIComponent(S.adminKey)+'&employee_id='+empId+'&date='+todayISO());
+    const r=await api('/trail?t='+encodeURIComponent(S.adminKey)+'&employee_id='+empId+'&date='+todayISO());
     const pts=(r.points||[]).map(p=>[p.lat,p.lng]);
     if(!S.map||!pts.length){alert('مفيش نقاط مسجلة النهاردة');return}
     if(S.trail)S.map.removeLayer(S.trail);
@@ -757,10 +798,10 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&S.shift&&
     S.boot=await api('/bootstrap');
     const empId=localStorage.getItem('basma_emp');
     S.emp=S.boot.employees.find(e=>e.id===empId)||null;
-    S.adminKey=localStorage.getItem('basma_key')||null;
-    const [p,q]=route(); const k=qs(q).k;
-    if(k){S.adminKey=k;localStorage.setItem('basma_key',k)}
+    S.adminKey=localStorage.getItem('basma_admin_token')||null;
+    try{const st=await api('/admin/status');S.adminSetup=st.setup}catch(e){S.adminSetup=true}
     if(S.emp){
+      S.pin=localStorage.getItem('basma_pin_'+S.emp.id)||null;
       try{const a=await api('/shift/active?employee_id='+S.emp.id);
         if(a.shift){S.shift=a.shift;schedulePings(a.ping_minutes);}
       }catch(e){}
