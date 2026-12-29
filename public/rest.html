@@ -522,7 +522,7 @@ function dailyTab(){
         <b>${esc(s.name)}</b><span style="font-size:12px;opacity:.9">${s.rows.length} موظف</span>
       </div>
       <div style="overflow-x:auto">
-        <table style="min-width:0"><thead><tr><th>م</th><th>الكود</th><th>الموظف</th><th>المحافظة</th><th>حالة اليوم</th></tr></thead>
+        <table class="daily-tbl"><thead><tr><th>م</th><th>الكود</th><th>الموظف</th><th>المحافظة</th><th>حالة اليوم</th></tr></thead>
         <tbody>${s.rows.map(r=>`<tr>
           <td class="mono">${r.idx}</td>
           <td class="mono">${esc(r.code)}</td>
@@ -536,7 +536,7 @@ function dailyTab(){
         </tr>`).join('')||'<tr><td colspan="5" class="small">مفيش موظفين في القطاع ده</td></tr>'}</tbody></table>
       </div>
     </div>`).join('');
-  return `<div class="card" style="padding:14px 16px"><h1 style="margin:0;font-size:18px">${esc(d.title)}</h1><p class="sub" style="margin-top:4px">اضغط على حالة أي موظف لتعديلها يدويًا</p></div>` + head + sections;
+  return `<div class="card" style="padding:14px 16px"><h1 style="margin:0;font-size:17px">الحضور اليومي - كامل القطاع</h1><p class="sub" style="margin-top:4px">${fmtShort(d.date + 'T12:00:00')} · اضغط على حالة أي موظف لتعديلها يدويًا</p></div>` + head + sections;
 }
 function editStatus(id,name,cur){
   sheet(`<h2>حالة اليوم — ${esc(name)}</h2>
