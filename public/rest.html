@@ -1,8 +1,8 @@
 <body>
 <div id="bootShell" style="max-width:520px;margin:40px auto;padding:22px 16px;text-align:center;font-family:system-ui,sans-serif;direction:rtl">
   <div style="font-size:34px">🔵</div>
-  <h1 style="font-size:18px;margin:10px 0 6px">بيتم التحميل…</h1>
-  <p id="bootShellTxt" style="color:#666;font-size:14px;margin:0">استنى شوية — أول فتح في اليوم ممكن ياخد لحد دقيقة.</p>
+  <h1 style="font-size:18px;margin:10px 0 6px">بيتم تشغيل السيرفر…</h1>
+  <p id="bootShellTxt" style="color:#666;font-size:14px;margin:0">ممكن ياخد لحد دقيقة أول مرة في اليوم. استنى شوية.</p>
   <button onclick="location.reload()" style="margin-top:16px;padding:12px 22px;border:0;border-radius:12px;background:#0d7c6a;color:#fff;font-size:15px">🔄 جرّب تاني</button>
 </div>
 <noscript><div style="max-width:520px;margin:40px auto;padding:22px 16px;text-align:center;direction:rtl;font-family:system-ui">
@@ -71,8 +71,8 @@ async function apiOnce(path,{method='GET',body,timeout}={}){
     r=await fetch('/api'+path,{method,headers:body?{'content-type':'application/json'}:undefined,body:body?JSON.stringify(body):undefined,signal:ctl.signal});
   }catch(e){
     clearTimeout(t);
-    if(e&&e.name==='AbortError'){const err=new Error('الاتصال بالسيرفر خد وقت طويل');err.retryable=true;throw err}
-    const err=new Error('مفيش اتصال بالسيرفر — اتأكد من النت');err.retryable=true;throw err;
+    if(e&&e.name==='AbortError'){const err=new Error('الاتصال بالسيرفر خد وقت طويل');err.retryable=true;err.network=false;throw err}
+    const err=new Error('مفيش اتصال بالسيرفر');err.retryable=true;err.network=true;throw err;
   }
   clearTimeout(t);
   let j={};try{j=await r.json()}catch(e){}
@@ -81,17 +81,24 @@ async function apiOnce(path,{method='GET',body,timeout}={}){
 }
 async function api(path,opts={}){
   const isGet=(opts.method||'GET')==='GET';
-  const tries=isGet?2:1;
+  const tries=isGet?3:1;
+  const waits=[1000,3000,6000];
   let lastErr=null;
   for(let i=0;i<tries;i++){
     try{return await apiOnce(path,opts)}
     catch(e){
       lastErr=e;
       if(!e.retryable||i===tries-1)break;
-      await new Promise(r=>setTimeout(r,1500));
+      await new Promise(r=>setTimeout(r,waits[i]||3000));
     }
   }
-  if(lastErr&&lastErr.retryable)throw new Error(lastErr.message+' — جرّب تاني');
+  if(lastErr&&lastErr.retryable){
+    const err=new Error(lastErr.network
+      ? 'مفيش اتصال بالسيرفر — اتأكد من النت أو استنى لحظة وجرّب تاني'
+      : 'السيرفر خد وقت طويل في الرد — جرّب تاني');
+    err.network=!!lastErr.network;
+    throw err;
+  }
   throw lastErr;
 }
 const S={boot:null,emp:null,place:null,pos:null,posAt:0,selfie:null,thumb:null,face:null,busy:false,
@@ -1215,7 +1222,7 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&S.shift&&
   if(bootApp)bootApp.innerHTML=`<div class="card" style="text-align:center;padding:26px 18px">
       <div class="spin" style="margin:0 auto 14px"></div>
       <h1 style="font-size:17px;margin-bottom:6px">بيتم تشغيل السيرفر…</h1>
-      <p class="sub" id="bootTxt">استنى شوية — أول فتح في اليوم ممكن ياخد لحد دقيقة.</p></div>`;
+      <p class="sub" id="bootTxt">ممكن ياخد لحد دقيقة أول مرة في اليوم. استنى شوية.</p></div>`;
   const bootTimer=setInterval(()=>{
     const el=document.getElementById('bootTxt');
     if(el)el.textContent=`بنحاول نوصل للسيرفر… (${Math.round((Date.now()-t0)/1000)} ثانية)`;
@@ -1240,9 +1247,9 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&S.shift&&
     clearInterval(bootTimer);
     document.getElementById('app').innerHTML=`<div class="card" style="text-align:center;padding:22px 16px">
       <div style="font-size:34px;margin-bottom:8px">📴</div>
-      <h1 style="font-size:17px;margin-bottom:6px">السيرفر مش راضي يقوم</h1>
-      <p class="sub" style="margin-bottom:14px">${esc(e.message)}<br>جرّب تاني بعد شوية — السيرفر المجاني بينام لما مفيش استخدام وبيصحى في أول طلب.</p>
-      <button class="btn" onclick="location.reload()">🔄 جرّب تاني</button></div>`;
+      <h1 style="font-size:17px;margin-bottom:6px">${e.network?'مفيش اتصال بالسيرفر':'السيرفر مش راضي يقوم'}</h1>
+      <p class="sub" style="margin-bottom:14px">${esc(e.message)}<br>${e.network?'اتأكد إن النت شغال على الموبايل، وبعدين جرّب تاني.':'السيرفر المجاني بينام لما مفيش استخدام وبيصحى في أول طلب — استنى ثانية وجرّب.'}</p>
+      <button class="btn" onclick="location.reload()">🔄 إعادة المحاولة</button></div>`;
   }
 })();
 </script>
