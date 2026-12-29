@@ -206,6 +206,15 @@ function homeView(){
     `}
   </div>
 
+  <div class="card">
+    <div class="step"><span class="num">٤</span><h2>الأعمال المكلف بها (اختياري)</h2></div>
+    <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px">
+      ${((S.boot&&S.boot.tasks)||[]).map(t=>`<button class="btn ${S.workTask===t.name?'':'ghost'} sm" onclick="pickTask(${JSON.stringify(t.name).replace(/"/g,'&quot;')})">${esc(t.name)}</button>`).join('')||'<span class="small">مفيش أنواع أعمال مضافة</span>'}
+    </div>
+    <div class="field" style="margin:0"><label>تفاصيل (اختياري)</label>
+      <textarea id="workNote" rows="2" placeholder="مثال: مراجعة قضية 1234 — محكمة جنوب القاهرة" oninput="S.workNote=this.value">${esc(S.workNote||'')}</textarea></div>
+  </div>
+
   <button class="btn" id="submitBtn" onclick="submitAttendance()" ${canSubmit?'':'disabled'}>
     ${S.busy?'<span class="spin"></span> جاري التسجيل…':'سجّل الحضور'}
   </button>
@@ -311,8 +320,14 @@ async function demoPhoto(){
 }
 function retake(){S.selfie=null;S.thumb=null;S.face=null;render()}
 
+function pickTask(name){
+  const el=$('#workNote'); if(el)S.workNote=el.value;
+  S.workTask=(S.workTask===name)?'':name;
+  render();
+}
 async function submitAttendance(){
   if(!S.place||!S.pos||!S.selfie)return;
+  const wn=$('#workNote'); if(wn)S.workNote=wn.value;
   S.busy=true;render();
   const btn=$('#submitBtn');
   try{
@@ -323,11 +338,12 @@ async function submitAttendance(){
     const res=await api('/attendance',{method:'POST',body:{
       employee_id:S.emp.id,place_id:S.place.id,kind:'in',pin:S.pin,
       lat:S.pos.lat,lng:S.pos.lng,accuracy:S.pos.accuracy,
-      selfie:S.selfie,thumb:S.thumb,face_status:face.status,face_distance:face.distance}});
+      selfie:S.selfie,thumb:S.thumb,face_status:face.status,face_distance:face.distance,
+      work_note:S.workNote||'',work_task:S.workTask||''}});
     S.busy=false;S.face=face;
     statusPill(res.ok?'تم التسجيل':'مرفوض',res.ok?'ok':'');
     showResult(res,face);
-    S.selfie=null;S.thumb=null;
+    S.selfie=null;S.thumb=null;S.workNote='';S.workTask='';
   }catch(e){
     S.busy=false;statusPill('خطأ');
     const box=$('#result'); if(box)box.innerHTML=`<div class="banner bad"><div><b>مش قدرنا نسجل.</b><br>${esc(e.message)}</div></div>`;
@@ -384,7 +400,7 @@ function shiftView(){
     <button class="btn" onclick="pingNow()">📍 ابعت موقعي دلوقتي</button>
     <button class="btn bad" style="margin-top:8px" onclick="endShift()">أنهِ الشيفت ووقّف التتبع</button>
   </div>
-  <div class="banner info"><div><b>شفافية التتبع:</b> موقعك بيتبعت كل ${S.boot.settings.ping_minutes} دقايق طول الشيفت بس. أول ما تنهي الشيفت أو تقفل الشيفت من عندك، التتبع بيقف ومفيش أي إرسال بعد كده.</div></div>
+  <div class="banner info"><div><b>شفافية التتبع:</b> موقعك بيتبعت كل ${S.boot.settings.ping_minutes} دقيقة جوه نافذة التتبع بس، وكمان أول ما تتحرك أكتر من 40 متر. أول ما تنهي الشيفت أو تقفل الشيفت من عندك، التتبع بيقف ومفيش أي إرسال بعد كده.</div></div>
   `:`
   <div class="card">
     <div class="step"><span class="num">١</span><h2>اختار مكان الشيفت</h2></div>
@@ -392,7 +408,7 @@ function shiftView(){
       :`<button class="btn soft" onclick="openPlaces()">اختار المكان</button>`}
   </div>
   <div class="card">
-    <div class="banner warn"><div><b>قبل ما تبدأ:</b> التطبيق هيبعت موقعك كل ${S.boot.settings.ping_minutes} دقايق طول الشيفت، عشان الإدارة تعرف انت فين. التتبع بيقف أول ما تنهي الشيفت. لو التطبيق مقفول، مفيش إرسال.</div></div>
+    <div class="banner warn"><div><b>قبل ما تبدأ:</b> التطبيق هيبعت موقعك كل ${S.boot.settings.ping_minutes} دقيقة جوه نافذة التتبع (${S.boot.settings.loc_start} - ${S.boot.settings.loc_end} بتوقيت القاهرة)، وأول ما تتحرك. التتبع بيقف أول ما تنهي الشيفت. سيب التطبيق مفتوح في إيدك عشان يبعت بانتظام.</div></div>
     <button class="btn" style="margin-top:12px" onclick="startShift()">▶ ابدأ الشيفت</button>
   </div>`}
   <div id="shiftMsg"></div>`;
@@ -410,28 +426,60 @@ async function startShift(){
     render();
   }catch(e){if(box)box.innerHTML=`<div class="banner bad"><div>${esc(e.message)}</div></div>`}
 }
+function cairoNowHM(){try{return new Intl.DateTimeFormat('en-GB',{timeZone:'Africa/Cairo',hour:'2-digit',minute:'2-digit',hour12:false}).format(new Date())}catch(e){return '00:00'}}
+function locWin(){const st=(S.boot&&S.boot.settings)||{};return [st.loc_start||'09:00',st.loc_end||'10:00']}
+function inLocWindow(){const w=locWin();const a=w[0],b=w[1];const hm=cairoNowHM();if(a===b)return true;return a<b?(hm>=a&&hm<b):(hm>=a||hm<b)}
+function havM(a,b){const R=6371000,r=Math.PI/180,dLa=(b.lat-a.lat)*r,dLo=(b.lng-a.lng)*r;
+  const x=Math.sin(dLa/2)**2+Math.cos(a.lat*r)*Math.cos(b.lat*r)*Math.sin(dLo/2)**2;return 2*R*Math.asin(Math.min(1,Math.sqrt(x)));}
 function schedulePings(minutes){
   if(S.pingTimer)clearInterval(S.pingTimer);
-  const ms=Math.max(1,Number(minutes)||5)*60000;
-  S.pingTimer=setInterval(()=>{if(document.hidden)return;pingNow(true)},ms);
+  const ms=Math.max(1,Number(minutes)||1)*60000;
+  if(!inLocWindow()){stopWatch();return}
+  S.pingTimer=setInterval(()=>pingNow(true),ms);
+  startWatch();
+}
+function startWatch(){
+  if(S.watchId!=null||!navigator.geolocation)return;
+  try{
+    S.watchId=navigator.geolocation.watchPosition(p=>{
+      if(!S.shift||!inLocWindow())return;
+      const q={lat:p.coords.latitude,lng:p.coords.longitude,accuracy:p.coords.accuracy};
+      if(S.lastSentPos&&havM(S.lastSentPos,q)<40)return;
+      if(Date.now()-(S.lastPing||0)<25000)return;
+      sendPing(q,true);
+    },()=>{}, {enableHighAccuracy:true,maximumAge:20000,timeout:30000});
+  }catch(e){}
+}
+function stopWatch(){try{if(S.watchId!=null&&navigator.geolocation)navigator.geolocation.clearWatch(S.watchId)}catch(e){}S.watchId=null;}
+async function sendPing(p,silent){
+  if(!S.shift)return null;
+  const box=silent?null:$('#shiftMsg');
+  try{
+    const r=await api('/shift/ping',{method:'POST',body:{shift_id:S.shift.id,lat:p.lat,lng:p.lng,accuracy:p.accuracy}});
+    S.lastPing=Date.now(); S.lastSentPos={lat:p.lat,lng:p.lng};
+    S.shift.ping_count=(S.shift.ping_count||0)+1; S.shift.last_ping_ts=new Date().toISOString();
+    const lt=$('#lastPingTxt'); if(lt)lt.textContent=fmtT(S.lastPing);
+    const pc=$('#pingCount'); if(pc)pc.textContent=S.shift.ping_count;
+    if(box)box.innerHTML=`<div class="banner ok"><div>تم إرسال الموقع${r.distance!=null?' · '+r.distance+' متر من '+esc(S.shift.place_name||'المكان')}</div></div>`;
+    return r;
+  }catch(e){if(box)box.innerHTML=`<div class="banner bad"><div>${esc(e.message)}</div></div>`;return null}
 }
 async function pingNow(silent){
   if(!S.shift)return;
-  const box=silent?null:$('#shiftMsg');
-  try{
-    const p=await getPos();
-    const r=await api('/shift/ping',{method:'POST',body:{shift_id:S.shift.id,lat:p.lat,lng:p.lng,accuracy:p.accuracy}});
-    S.lastPing=Date.now(); S.shift.ping_count=(S.shift.ping_count||0)+1; S.shift.last_ping_ts=new Date().toISOString();
-    const lt=$('#lastPingTxt'); if(lt)lt.textContent=fmtT(S.lastPing);
-    const pc=$('#pingCount'); if(pc)pc.textContent=S.shift.ping_count;
-    if(box)box.innerHTML=`<div class="banner ok"><div>تم إرسال الموقع${r.distance!=null?' · '+r.distance+' متر من '+esc(S.shift.place_name||'المكان'):''}</div></div>`;
-  }catch(e){if(box)box.innerHTML=`<div class="banner bad"><div>${esc(e.message)}</div></div>`}
+  if(!inLocWindow()){
+    const b=$('#shiftMsg'); const w=locWin();
+    if(b)b.innerHTML=`<div class="banner warn"><div>التتبع متوقف دلوقتي — نافذة التتبع من ${w[0]} لـ ${w[1]} بتوقيت القاهرة.</div></div>`;
+    return;
+  }
+  const p=await getPos().catch(()=>null); if(!p)return;
+  await sendPing(p,silent);
 }
 async function endShift(){
   if(!S.shift)return;
   try{await api('/shift/end',{method:'POST',body:{shift_id:S.shift.id}})}catch(e){}
   if(S.pingTimer)clearInterval(S.pingTimer); if(S.timer)clearInterval(S.timer);
-  S.pingTimer=null;S.timer=null;S.shift=null;S.lastPing=null;
+  stopWatch();
+  S.pingTimer=null;S.timer=null;S.shift=null;S.lastPing=null;S.lastSentPos=null;
   render();
   $('#shiftMsg').innerHTML='<div class="banner ok"><div>تم إنهاء الشيفت. التتبع وقف ومفيش أي إرسال موقع بعد كده.</div></div>';
 }
@@ -440,6 +488,61 @@ function tickTimer(){
   const ms=Date.now()-new Date(S.shift.start_ts).getTime();
   const h=String(Math.floor(ms/3600000)).padStart(2,'0'),m=String(Math.floor(ms%3600000/60000)).padStart(2,'0'),s=String(Math.floor(ms%60000/1000)).padStart(2,'0');
   t.textContent=`${h}:${m}:${s}`;
+}
+
+
+/* ============ detailed report ============ */
+function detailParams(){
+  const f=(id,d)=>{const el=$(id);return el&&el.value?el.value:d};
+  return {from:f('#dFrom',todayISO()),to:f('#dTo',todayISO()),sector:f('#dSector',''),employee_id:f('#dEmp',''),kind:f('#dKind','')};
+}
+function detailQuery(){
+  const p=detailParams();
+  return Object.entries(p).filter(([k,v])=>v).map(([k,v])=>k+'='+encodeURIComponent(v)).join('&');
+}
+function detailTab(){
+  const emps=(S.overview&&S.overview.employees)||[];
+  const sectors=[...new Set(emps.map(e=>e.sector).filter(Boolean))];
+  return `<div class="card">
+    <h2 style="margin-bottom:10px">تقرير تفصيلي</h2>
+    <div class="row">
+      <div class="field"><label>من تاريخ</label><input id="dFrom" type="date" value="${todayISO()}"></div>
+      <div class="field"><label>إلى تاريخ</label><input id="dTo" type="date" value="${todayISO()}"></div>
+    </div>
+    <div class="row">
+      <div class="field"><label>القطاع</label><select id="dSector"><option value="">كل القطاعات</option>${sectors.map(s=>`<option value="${esc(s)}">${esc(s)}</option>`).join('')}</select></div>
+      <div class="field"><label>الموظف</label><select id="dEmp"><option value="">كل الموظفين</option>${emps.map(e=>`<option value="${esc(e.id)}">${esc(e.code||'')} — ${esc(e.name)}</option>`).join('')}</select></div>
+    </div>
+    <div class="field"><label>نوع المكان</label><select id="dKind"><option value="">كل الأنواع</option><option value="قسم شرطة">أقسام الشرطة</option><option value="محكمة">المحاكم</option></select></div>
+    <button class="btn" onclick="loadDetail()">اعرض التقرير</button>
+    <div class="row" style="margin-top:8px">
+      <button class="btn soft" onclick="downloadDetail('xlsx')">⬇️ Excel</button>
+      <button class="btn soft" onclick="downloadDetail('pdf')">⬇️ PDF</button>
+    </div>
+    <div id="detailMsg" style="margin-top:10px"></div>
+    <div id="detailBox" style="margin-top:10px"></div>
+  </div>`;
+}
+async function loadDetail(){
+  const box=$('#detailBox'); if(!box)return;
+  box.innerHTML='<div class="small">⏳ جاري التحميل…</div>';
+  try{
+    const r=await api('/report/detailed?t='+encodeURIComponent(S.adminKey)+'&'+detailQuery());
+    const rows=r.rows||[];
+    S.detail=rows;
+    const head=['التاريخ','الكود','الاسم','القطاع','المحافظة','حضور','انصراف','مكان الحضور','محافظة المكان','المسافة (م)','الموقع','جوه النافذة','نقاط'];
+    box.innerHTML=`<p class="small" style="margin-bottom:8px">${rows.length} صف · نافذة التتبع ${r.window.start} - ${r.window.end}</p>
+      <div style="overflow:auto"><table class="tbl"><thead><tr>${head.map(h=>`<th>${h}</th>`).join('')}</tr></thead><tbody>
+      ${rows.map(x=>`<tr><td>${esc(x.date)}</td><td class="mono">${esc(x.code)}</td><td>${esc(x.name)}</td><td>${esc(x.sector)}</td><td>${esc(x.gov)}</td>
+        <td class="mono">${esc(x.in)}</td><td class="mono">${esc(x.out)}</td><td>${esc(x.place)}</td><td>${esc(x.placeGov)}</td>
+        <td class="mono">${x.dist===''?'—':x.dist}</td><td>${x.map?`<a href="${x.map}" target="_blank">خريطة</a>`:'—'}</td>
+        <td>${esc(x.win)}</td><td class="mono">${x.pts}</td></tr>`).join('')||'<tr><td colspan="13">مفيش بيانات في الفترة دي</td></tr>'}
+      </tbody></table></div>`;
+  }catch(e){box.innerHTML=`<div class="banner bad"><div>${esc(e.message)}</div></div>`}
+}
+function downloadDetail(fmt){
+  const url='/api/report/detailed.'+fmt+'?t='+encodeURIComponent(S.adminKey)+'&'+detailQuery();
+  const a=document.createElement('a'); a.href=url; a.download=''; document.body.appendChild(a); a.click(); a.remove();
 }
 
 /* ============ admin ============ */
@@ -456,10 +559,11 @@ function adminView(){
       <div id="pwMsg" style="margin-top:10px"></div>
     </div>`;
   }
-  const tabs=[['daily','الحضور اليومي'],['log','السجل'],['live','الخريطة الحية'],['places','الأماكن'],['staff','الموظفين'],['set','الإعدادات']];
+  const tabs=[['daily','الحضور اليومي'],['detail','تقرير تفصيلي'],['log','السجل'],['live','الخريطة الحية'],['places','الأماكن'],['staff','الموظفين'],['set','الإعدادات']];
   const tabHtml=tabs.map(([k,l])=>`<button class="tab ${S.adminTab===k?'on':''}" onclick="setTab('${k}')">${l}</button>`).join('');
   let body='';
   if(S.adminTab==='daily')body=dailyTab();
+  else if(S.adminTab==='detail')body=detailTab();
   else if(S.adminTab==='log')body=logTab();
   else if(S.adminTab==='live')body=liveTab();
   else if(S.adminTab==='places')body=placesTab();
@@ -467,7 +571,10 @@ function adminView(){
   else body=settingsTab();
   return `<div class="tabs">${tabHtml}</div>${body}`;
 }
-function setTab(t){S.adminTab=t;if(S.mapTimer){clearInterval(S.mapTimer);S.mapTimer=null}render();if(t==='live')loadLive();if(t==='log')loadLog();if(t==='daily')loadDaily();if((t==='staff'||t==='places')&&!S.overview)loadAdmin()}
+function setTab(t){S.adminTab=t;if(S.mapTimer){clearInterval(S.mapTimer);S.mapTimer=null}render();
+  if(t==='live')loadLive();if(t==='log')loadLog();if(t==='daily')loadDaily();
+  if(t==='detail'){(S.overview?loadDetail():loadAdmin().then(()=>loadDetail()))}
+  if((t==='staff'||t==='places')&&!S.overview)loadAdmin()}
 async function adminAuth(isSetup){
   const pw=$('#pwInp').value;
   if(isSetup && pw!==$('#pw2Inp').value){$('#pwMsg').innerHTML='<div class="banner bad"><div>الباسوردين مش زي بعض</div></div>';return}
@@ -489,6 +596,10 @@ function logTab(){
       <td class="mono">${fmtT(r.ts)}</td>
       <td>${esc(r.employee_name||'—')}<div class="small">${esc(r.place_name||'—')}${r.distance!=null?' · '+r.distance+' م':''}</div></td>
       <td><span class="badge ${c}">${t}</span></td>
+      <td style="max-width:190px;white-space:normal">
+        ${r.work_task?`<span class="badge brand">${esc(r.work_task)}</span> `:''}${r.work_note?esc(r.work_note):(r.work_task?'':'—')}
+        <div><button class="btn ghost sm" style="margin-top:4px" onclick="editWork('${r.id}')">تعديل الأعمال</button></div>
+      </td>
       <td class="ph">${r.has_photo?`<img class="thumb" src="/api/attendance/photo?id=${r.id}&which=thumb" alt="">`:'—'}</td>
     </tr>`}).join('');
   const okCount=recs.filter(r=>r.status==='ok').length;
@@ -508,8 +619,27 @@ function logTab(){
     </div>
   </div>
   <div class="card tight" style="overflow-x:auto">
-    ${recs.length?`<table><thead><tr><th>الوقت</th><th>الموظف والمكان</th><th>الحالة</th><th class="ph">الصورة</th></tr></thead><tbody>${rows}</tbody></table>`:'<div class="empty"><span class="em">🗂️</span>مفيش سجلات في اليوم ده</div>'}
+    ${recs.length?`<table><thead><tr><th>الوقت</th><th>الموظف والمكان</th><th>الحالة</th><th>الأعمال المكلف بها</th><th class="ph">الصورة</th></tr></thead><tbody>${rows}</tbody></table>`:'<div class="empty"><span class="em">🗂️</span>مفيش سجلات في اليوم ده</div>'}
   </div>`;
+}
+
+function editWork(id){
+  const r=(S.records||[]).find(x=>x.id===id); if(!r)return;
+  const tasks=(S.overview&&S.overview.tasks)||[];
+  sheet(`<h2>الأعمال المكلف بها</h2>
+    <p class="sub" style="margin-bottom:10px">${esc(r.employee_name||'')} · ${fmtT(r.ts)}</p>
+    <div class="field"><label>نوع العمل</label><select id="wkTask">
+      <option value="">بدون</option>
+      ${tasks.map(t=>`<option value="${esc(t.name)}" ${r.work_task===t.name?'selected':''}>${esc(t.name)}</option>`).join('')}
+    </select></div>
+    <div class="field"><label>التفاصيل</label><textarea id="wkNote" rows="3">${esc(r.work_note||'')}</textarea></div>
+    <button class="btn" onclick="saveWork('${id}')">حفظ</button>`);
+}
+async function saveWork(id){
+  try{
+    await api('/admin/attendance-note?t='+encodeURIComponent(S.adminKey),{method:'POST',body:{id,work_note:$('#wkNote').value,work_task:$('#wkTask').value}});
+    closeSheet(); loadLog();
+  }catch(e){alert(e.message)}
 }
 
 function dailyTab(){
@@ -542,6 +672,7 @@ function dailyTab(){
           <td class="small">${esc(r.gov)}</td>
           <td onclick="editStatus('${r.employee_id}','${esc(r.name)}','${esc(r.status)}')" style="cursor:pointer;white-space:normal">
             <span class="${r.source==='none'?'small':''}">${esc(r.status)}</span>
+            ${r.note?`<div class="small" style="color:#6b7280">${esc(r.note)}</div>`:''}
             ${r.source==='auto'?'<span class="badge brand">تلقائي</span>':''}
             ${r.source==='manual'?'<span class="badge">يدوي</span>':''}
           </td>
@@ -574,10 +705,11 @@ function liveTab(){
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
       <h2>مين في شيفت دلوقتي</h2><button class="btn ghost sm" onclick="loadLive()">تحديث</button>
     </div>
+    <div class="banner info"><div><b>نافذة التتبع:</b> من ${(S.boot.settings.loc_start||'09:00')} لـ ${(S.boot.settings.loc_end||'10:00')} بتوقيت القاهرة — برّه الوقت ده الموبايل مش بيبعت موقع خالص.</div></div>
     <div id="liveList"><div class="small">⏳ جاري التحميل…</div></div>
     <div class="hr"></div>
     <div id="map" class="map"></div>
-    <p class="small" style="margin-top:8px">الخريطة بتتحدث كل ٣٠ ثانية. اضغط على أي موظف لعرض مساره النهاردة.</p>
+    <p class="small" style="margin-top:8px">الخريطة بتتحدث كل ١٥ ثانية. اضغط على أي موظف لعرض مساره النهاردة.</p>
   </div>`;
 }
 function placesTab(){
@@ -626,13 +758,33 @@ function staffTab(){
   </div>`;
 }
 function settingsTab(){
-  const st=(S.overview&&S.overview.settings)||{ping_minutes:5,face_threshold:0.55};
+  const st=(S.overview&&S.overview.settings)||{ping_minutes:1,face_threshold:0.55,loc_start:'09:00',loc_end:'10:00'};
   return `<div class="card">
     <h2 style="margin-bottom:10px">إعدادات التتبع والمطابقة</h2>
     <div class="field"><label>كل قد إيه يتبعت الموقع (دقايق)</label><input id="setPing" type="number" min="1" max="60" value="${st.ping_minutes}"></div>
+    <div class="row">
+      <div class="field"><label>بداية نافذة التتبع</label><input id="setLocStart" type="time" value="${(S.overview&&S.overview.settings&&S.overview.settings.loc_start)||'09:00'}"></div>
+      <div class="field"><label>نهاية نافذة التتبع</label><input id="setLocEnd" type="time" value="${(S.overview&&S.overview.settings&&S.overview.settings.loc_end)||'10:00'}"></div>
+    </div>
+    <p class="sub" style="margin-bottom:10px">برّه النافذة دي السيرفر بيرفض أي إرسال موقع (بتوقيت القاهرة).</p>
     <div class="field"><label>حساسية مطابقة الوش (0.45 صارم — 0.65 متساهل)</label><input id="setThr" type="number" step="0.01" min="0.3" max="0.75" value="${st.face_threshold}"></div>
     <button class="btn" onclick="saveSettings()">حفظ</button>
     <div id="setMsg" style="margin-top:10px"></div>
+    <div class="hr"></div>
+    <h2 style="margin-bottom:8px">أنواع الأعمال المكلف بها</h2>
+    <p class="sub" style="margin-bottom:10px">القائمة اللي بتظهر للموظف وقت تسجيل الحضور. الترتيب بيتحكم فيه بالأسهم.</p>
+    <div id="tasksBox">${((S.overview&&S.overview.tasks)||[]).map(t=>`<div class="item" style="cursor:default">
+        <span class="ic">📌</span>
+        <div><div class="t">${esc(t.name)}</div></div>
+        <div style="display:flex;gap:4px">
+          <button class="btn ghost sm" onclick="moveTask('${t.id}','up')">↑</button>
+          <button class="btn ghost sm" onclick="moveTask('${t.id}','down')">↓</button>
+          <button class="btn ghost sm" onclick="renameTask('${t.id}')">✏️</button>
+          <button class="btn ghost sm" onclick="delTask('${t.id}')">✕</button>
+        </div></div>`).join('')||'<div class="small">مفيش أنواع مضافة</div>'}</div>
+    <div class="field" style="margin-top:10px"><input id="newTask" placeholder="نوع عمل جديد…"></div>
+    <button class="btn soft" onclick="addTask()">+ إضافة</button>
+    <div id="taskMsg" style="margin-top:8px"></div>
     <div class="hr"></div>
     <h2 style="margin-bottom:8px">تغيير كلمة السر</h2>
     <p class="sub" style="margin-bottom:10px">بعد التغيير، أي جهاز تاني داخل على اللوحة هيطلب الباسورد الجديد.</p>
@@ -660,12 +812,35 @@ async function changePassword(){
     box.innerHTML=`<div class="banner bad"><div>${esc(e.message)}</div></div>`;
   }
 }
+async function taskAction(body){
+  const r=await api('/admin/tasks?t='+encodeURIComponent(S.adminKey),{method:'POST',body});
+  if(S.overview)S.overview.tasks=r.tasks||[];
+  if(S.boot)S.boot.tasks=(r.tasks||[]).map(t=>({id:t.id,name:t.name}));
+  render();
+}
+async function addTask(){
+  const el=$('#newTask'); const name=(el&&el.value||'').trim(); if(!name)return;
+  try{await taskAction({action:'add',name})}catch(e){const m=$('#taskMsg'); if(m)m.innerHTML=`<div class="banner bad"><div>${esc(e.message)}</div></div>`}
+}
+async function renameTask(id){
+  const cur=((S.overview&&S.overview.tasks)||[]).find(t=>t.id===id);
+  const name=prompt('اسم العمل الجديد',cur?cur.name:''); if(!name)return;
+  try{await taskAction({action:'rename',id,name})}catch(e){alert(e.message)}
+}
+async function delTask(id){
+  if(!confirm('حذف نوع العمل ده من القائمة؟'))return;
+  try{await taskAction({action:'delete',id})}catch(e){alert(e.message)}
+}
+async function moveTask(id,dir){
+  try{await taskAction({action:'move',id,dir})}catch(e){alert(e.message)}
+}
 async function saveSettings(){
   const ping=Number($('#setPing').value),thr=Number($('#setThr').value);
+  const ls=$('#setLocStart')?$('#setLocStart').value:'', le=$('#setLocEnd')?$('#setLocEnd').value:'';
   try{
-    await api('/admin/settings?t='+encodeURIComponent(S.adminKey),{method:'POST',body:{ping_minutes:ping,face_threshold:thr}});
+    await api('/admin/settings?t='+encodeURIComponent(S.adminKey),{method:'POST',body:{ping_minutes:ping,face_threshold:thr,loc_start:ls,loc_end:le}});
     $('#setMsg').innerHTML='<div class="banner ok"><div>تم الحفظ</div></div>';
-    if(S.boot)S.boot.settings.ping_minutes=ping;
+    if(S.boot){S.boot.settings.ping_minutes=ping; if(ls)S.boot.settings.loc_start=ls; if(le)S.boot.settings.loc_end=le;}
   }catch(e){$('#setMsg').innerHTML=`<div class="banner bad"><div>${esc(e.message)}</div></div>`}
 }
 function editPlace(p){
@@ -768,18 +943,18 @@ async function loadLive(){
   const sh=data.shifts||[];
   if(list){
     list.innerHTML=sh.length?`<div class="list">${sh.map(s=>{
-      const stale=s.last_ts&&(Date.now()-new Date(s.last_ts).getTime())>Math.max(15*60000,(S.boot.settings.ping_minutes*3)*60000);
+      const stale=s.last_ts&&(Date.now()-new Date(s.last_ts).getTime())>Math.max(5*60000,(S.boot.settings.ping_minutes*4)*60000);
       const inside=s.inside===1;
       const cls=stale?'':(inside?'ok':'warn');
-      const txt=stale?'مفيش تحديث':(inside?'جوه النطاق':'برّه النطاق');
+      const txt=stale?'متأخر · مفيش تحديث':(inside?'جوه النطاق':'برّه النطاق');
       return `<div class="item" onclick="showTrail('${s.employee_id}','${esc(s.employee||'')}')">
         <span class="ic">👤</span>
-        <div><div class="t">${esc(s.employee)}</div><div class="d">${esc(s.place_name||'—')} · آخر تحديث ${minsAgo(s.last_ts)}</div></div>
+        <div><div class="t">${esc(s.employee)} <span class="mono small" style="color:#6b7280">${esc(s.code||'')}</span></div><div class="d">${esc(s.gov||'—')} · ${esc(s.place_name||'—')} · آخر تحديث ${minsAgo(s.last_ts)}</div></div>
         <span class="badge ${cls}">${txt}</span></div>`}).join('')}</div>`:'<div class="empty"><span class="em">🌙</span>مفيش حد في شيفت دلوقتي</div>';
   }
   drawMap(sh);
   if(S.mapTimer)clearInterval(S.mapTimer);
-  S.mapTimer=setInterval(()=>{if(S.adminTab==='live'&&!document.hidden)loadLive()},30000);
+  S.mapTimer=setInterval(()=>{if(S.adminTab==='live'&&!document.hidden)loadLive()},15000);
 }
 function drawMap(shifts){
   const box=$('#map'); if(!box)return;
@@ -802,8 +977,9 @@ function drawMap(shifts){
     if(s.lat==null)return;
     pts.push([s.lat,s.lng]);
     const inside=s.inside===1;
-    const color=inside?'#15803d':'#b45309';
-    L.marker([s.lat,s.lng],{icon:dotIcon(color,'👤')}).bindPopup(`<b>${esc(s.employee)}</b><br>${esc(s.place_name||'')}<br>${s.distance!=null?s.distance+' متر':'—'}<br>آخر تحديث ${minsAgo(s.last_ts)}`).addTo(S.placeLayer);
+    const stale=s.last_ts&&(Date.now()-new Date(s.last_ts).getTime())>Math.max(5*60000,(S.boot.settings.ping_minutes*4)*60000);
+    const color=stale?'#6b7280':(inside?'#15803d':'#b45309');
+    L.marker([s.lat,s.lng],{icon:dotIcon(color,stale?'⏱':'👤')}).bindPopup(`<b>${esc(s.employee)}</b> · ${esc(s.code||'')}<br>${esc(s.gov||'')} · ${esc(s.place_name||'')}<br>${s.distance!=null?s.distance+' متر':'—'}<br>آخر تحديث ${minsAgo(s.last_ts)}${stale?'<br><b>متأخر</b>':''}`).addTo(S.placeLayer);
   });
   if(pts.length)S.map.fitBounds(L.latLngBounds(pts).pad(.4),{maxZoom:14});
 }
