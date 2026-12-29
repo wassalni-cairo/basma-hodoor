@@ -181,6 +181,7 @@ async function api(request, env, url) {
     if (emp.pin_hash && hashPin(emp.id, String(b.pin || '')) !== emp.pin_hash) return err('كود الموظف غلط', 401);
     const place = await db.prepare('SELECT * FROM places WHERE id=?').bind(b.place_id).first();
     if (!place) return err('المكان غير موجود', 404);
+    if (b.camera !== true) return err('الصورة لازم تكون من كاميرا الموبايل مباشرة — الرفع من المعرض مش مسموح', 400);
     const lat = Number(b.lat), lng = Number(b.lng), acc = Number(b.accuracy) || null;
     if (!isFinite(lat) || !isFinite(lng)) return err('مفيش لوكيشن');
     const distance = Math.round(hav(lat, lng, place.lat, place.lng));
