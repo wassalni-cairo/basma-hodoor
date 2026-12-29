@@ -38,6 +38,33 @@ async function requireAdmin(env, url, body) {
   return !!adminKey && key === adminKey;
 }
 
+
+async function buildDaily(db, date) {
+  const rows = (await db.prepare(`SELECT e.id, COALESCE(e.code,'') AS code, e.name, COALESCE(e.sector,'') AS sector, COALESCE(e.gov,'') AS gov,
+      ds.status AS manual_status,
+      (SELECT p.name FROM attendance a JOIN places p ON p.id=a.place_id WHERE a.employee_id=e.id AND substr(a.ts,1,10)=? AND a.status='ok' ORDER BY a.ts LIMIT 1) AS auto_place
+    FROM employees e LEFT JOIN day_status ds ON ds.employee_id=e.id AND ds.date=?
+    WHERE e.active=1 ORDER BY e.code`).bind(date, date).all()).results || [];
+  const order = ['المركزية', 'بحري', 'قبلي'];
+  const colors = { 'المركزية': '#0d7c6a', 'بحري': '#1d4ed8', 'قبلي': '#b45309' };
+  const groups = new Map(order.map((s) => [s, []]));
+  for (const r of rows) {
+    const sector = order.includes(r.sector) ? r.sector : 'المركزية';
+    const status = r.manual_status || r.auto_place || 'لم يتم الافادة';
+    groups.get(sector).push({
+      employee_id: r.id, code: r.code, name: r.name, gov: r.gov, status,
+      source: r.manual_status ? 'manual' : (r.auto_place ? 'auto' : 'none'),
+    });
+  }
+  const sectors = order.map((name) => {
+    const list = groups.get(name) || [];
+    return { name, color: colors[name], rows: list.map((r, i) => ({ ...r, idx: i + 1 })) };
+  });
+  const total = sectors.reduce((a, s) => a + s.rows.length, 0);
+  const present = sectors.reduce((a, s) => a + s.rows.filter((r) => r.source !== 'none').length, 0);
+  return { date, title: 'الحضور اليومي - كامل القطاع - ' + date, sectors, total, present };
+}
+
 async function api(request, env, url) {
   const db = env.DB;
   const path = url.pathname.replace(/^\/api/, '');
@@ -47,7 +74,7 @@ async function api(request, env, url) {
 
   if (path === '/bootstrap' && method === 'GET') {
     const places = await db.prepare('SELECT id,name,gov,kind,lat,lng,radius FROM places WHERE active=1 ORDER BY gov,name').all();
-    const employees = await db.prepare('SELECT id,name,place_id FROM employees WHERE active=1 ORDER BY name').all();
+    const employees = await db.prepare("SELECT id,name,place_id,COALESCE(code,'') AS code,COALESCE(sector,'') AS sector,COALESCE(gov,'') AS gov FROM employees WHERE active=1 ORDER BY code,name").all();
     const ping = await getSetting(db, 'ping_minutes', '5');
     const thr = await getSetting(db, 'face_threshold', '0.55');
     return json({
@@ -215,12 +242,54 @@ async function api(request, env, url) {
     return json({ points: rows.results || [] });
   }
 
+
+  if (path === '/daily' && method === 'GET') {
+    if (!(await requireAdmin(env, url, body))) return err('مفتاح الإدارة غلط', 401);
+    const date = url.searchParams.get('date') || new Date().toISOString().slice(0, 10);
+    return json(await buildDaily(db, date));
+  }
+
+  if (path === '/daily/status' && method === 'POST') {
+    if (!(await requireAdmin(env, url, body))) return err('مفتاح الإدارة غلط', 401);
+    const b = body || {};
+    if (!b.employee_id || !b.date) return err('ناقص بيانات');
+    const st = (b.status || '').trim();
+    if (!st) {
+      await db.prepare('DELETE FROM day_status WHERE employee_id=? AND date=?').bind(b.employee_id, b.date).run();
+      return json({ ok: true, cleared: true });
+    }
+    await db.prepare('INSERT INTO day_status (employee_id,date,status,source,updated_at) VALUES (?,?,?,?,?) ON CONFLICT (employee_id,date) DO UPDATE SET status=excluded.status, updated_at=excluded.updated_at')
+      .bind(b.employee_id, b.date, st, 'manual', now()).run();
+    return json({ ok: true, status: st });
+  }
+
+  if (path === '/daily.csv' && method === 'GET') {
+    if (!(await requireAdmin(env, url, body))) return err('مفتاح الإدارة غلط', 401);
+    const date = url.searchParams.get('date') || new Date().toISOString().slice(0, 10);
+    const d = await buildDaily(db, date);
+    const esc = (v) => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
+    const lines = [];
+    lines.push([d.title].map(esc).join(','));
+    lines.push(['م', 'كود الموظف', 'اسم الموظف', 'المحافظة/القطاع', 'حالة اليوم'].map(esc).join(','));
+    for (const s of d.sectors) {
+      lines.push([s.name].map(esc).join(','));
+      for (const r of s.rows) lines.push([r.idx, r.code, r.name, r.gov + ' / ' + s.name, r.status].map(esc).join(','));
+    }
+    return new Response('\uFEFF' + lines.join('\r\n'), {
+      headers: {
+        'content-type': 'text/csv; charset=utf-8',
+        'content-disposition': `attachment; filename="attendance-daily-${date}.csv"`,
+        'cache-control': 'no-store',
+      },
+    });
+  }
+
   if (path.startsWith('/admin/')) {
     if (!(await requireAdmin(env, url, body))) return err('مفتاح الإدارة غلط', 401);
 
     if (path === '/admin/overview' && method === 'GET') {
       const places = await db.prepare('SELECT * FROM places WHERE active=1 ORDER BY gov,name').all();
-      const employees = await db.prepare('SELECT id,name,phone,place_id,(photo IS NOT NULL) AS has_photo,created_at FROM employees WHERE active=1 ORDER BY name').all();
+      const employees = await db.prepare("SELECT id,name,phone,place_id,(photo IS NOT NULL) AS has_photo,created_at,COALESCE(code,'') AS code,COALESCE(sector,'') AS sector,COALESCE(gov,'') AS gov FROM employees WHERE active=1 ORDER BY code,name").all();
       return json({
         places: places.results || [], employees: employees.results || [],
         settings: { ping_minutes: Number(await getSetting(db, 'ping_minutes', '5')), face_threshold: Number(await getSetting(db, 'face_threshold', '0.55')) },
@@ -249,13 +318,13 @@ async function api(request, env, url) {
       const b = body;
       if (!b.name) return err('اكتب اسم الموظف');
       if (b.id) {
-        if (b.photo) await db.prepare('UPDATE employees SET name=?,phone=?,place_id=?,photo=?,thumb=? WHERE id=?').bind(b.name, b.phone || null, b.place_id || null, b.photo, b.thumb || null, b.id).run();
-        else await db.prepare('UPDATE employees SET name=?,phone=?,place_id=? WHERE id=?').bind(b.name, b.phone || null, b.place_id || null, b.id).run();
+        if (b.photo) await db.prepare('UPDATE employees SET name=?,phone=?,place_id=?,photo=?,thumb=?,code=?,sector=?,gov=? WHERE id=?').bind(b.name, b.phone || null, b.place_id || null, b.photo, b.thumb || null, b.code || null, b.sector || null, b.gov || null, b.id).run();
+        else await db.prepare('UPDATE employees SET name=?,phone=?,place_id=?,code=?,sector=?,gov=? WHERE id=?').bind(b.name, b.phone || null, b.place_id || null, b.code || null, b.sector || null, b.gov || null, b.id).run();
         return json({ ok: true, id: b.id });
       }
       if (!b.photo) return err('لازم صورة مرجعية للموظف');
       const id = uid();
-      await db.prepare('INSERT INTO employees (id,name,phone,place_id,photo,thumb,active,created_at) VALUES (?,?,?,?,?,?,1,?)').bind(id, b.name, b.phone || null, b.place_id || null, b.photo, b.thumb || null, now()).run();
+      await db.prepare('INSERT INTO employees (id,name,phone,place_id,photo,thumb,active,created_at,code,sector,gov) VALUES (?,?,?,?,?,?,1,?,?,?,?)').bind(id, b.name, b.phone || null, b.place_id || null, b.photo, b.thumb || null, now(), b.code || null, b.sector || null, b.gov || null).run();
       return json({ ok: true, id });
     }
 
