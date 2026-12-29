@@ -678,7 +678,7 @@ async function startShift(){
   }catch(e){if(box)box.innerHTML=`<div class="banner bad"><div>${esc(e.message)}</div></div>`}
 }
 function cairoNowHM(){try{return new Intl.DateTimeFormat('en-GB',{timeZone:'Africa/Cairo',hour:'2-digit',minute:'2-digit',hour12:false}).format(new Date())}catch(e){return '00:00'}}
-function locWin(){const st=(S.boot&&S.boot.settings)||{};return [st.loc_start||'09:00',st.loc_end||'10:00']}
+function locWin(){const st=(S.boot&&S.boot.settings)||{};return [st.loc_start||'09:00',st.loc_end||'24:00']}
 function inLocWindow(){const w=locWin();const a=w[0],b=w[1];const hm=cairoNowHM();if(a===b)return true;return a<b?(hm>=a&&hm<b):(hm>=a||hm<b)}
 function havM(a,b){const R=6371000,r=Math.PI/180,dLa=(b.lat-a.lat)*r,dLo=(b.lng-a.lng)*r;
   const x=Math.sin(dLa/2)**2+Math.cos(a.lat*r)*Math.cos(b.lat*r)*Math.sin(dLo/2)**2;return 2*R*Math.asin(Math.min(1,Math.sqrt(x)));}
@@ -956,7 +956,7 @@ function liveTab(){
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
       <h2>مين في شيفت دلوقتي</h2><button class="btn ghost sm" onclick="loadLive()">تحديث</button>
     </div>
-    <div class="banner info"><div><b>نافذة التتبع:</b> من ${(S.boot.settings.loc_start||'09:00')} لـ ${(S.boot.settings.loc_end||'10:00')} بتوقيت القاهرة — برّه الوقت ده الموبايل مش بيبعت موقع خالص.</div></div>
+    <div class="banner info"><div><b>نافذة التتبع:</b> من ${(S.boot.settings.loc_start||'09:00')} لـ ${(S.boot.settings.loc_end||'24:00')} بتوقيت القاهرة — برّه الوقت ده الموبايل مش بيبعت موقع خالص.</div></div>
     <div id="liveList"><div class="small">⏳ جاري التحميل…</div></div>
     <div class="hr"></div>
     <div id="map" class="map"></div>
@@ -1014,10 +1014,10 @@ function settingsTab(){
     <h2 style="margin-bottom:10px">إعدادات التتبع والمطابقة</h2>
     <div class="field"><label>كل قد إيه يتبعت الموقع (دقايق)</label><input id="setPing" type="number" min="1" max="60" value="${st.ping_minutes}"></div>
     <div class="row">
-      <div class="field"><label>بداية نافذة التتبع</label><input id="setLocStart" type="time" value="${(S.overview&&S.overview.settings&&S.overview.settings.loc_start)||'09:00'}"></div>
-      <div class="field"><label>نهاية نافذة التتبع</label><input id="setLocEnd" type="time" value="${(S.overview&&S.overview.settings&&S.overview.settings.loc_end)||'10:00'}"></div>
+      <div class="field"><label>بداية نافذة التتبع</label><input id="setLocStart" type="text" inputmode="numeric" placeholder="09:00" value="${(S.overview&&S.overview.settings&&S.overview.settings.loc_start)||'09:00'}"></div>
+      <div class="field"><label>نهاية نافذة التتبع</label><input id="setLocEnd" type="text" inputmode="numeric" placeholder="24:00" value="${(S.overview&&S.overview.settings&&S.overview.settings.loc_end)||'24:00'}"></div>
     </div>
-    <p class="sub" style="margin-bottom:10px">برّه النافذة دي السيرفر بيرفض أي إرسال موقع (بتوقيت القاهرة).</p>
+    <p class="sub" style="margin-bottom:10px">اكتب الوقت بصيغة 09:00 و24:00 (24:00 معناها آخر اليوم). برّه النافذة دي السيرفر بيرفض أي إرسال موقع (بتوقيت القاهرة).</p>
     <div class="field"><label>حساسية مطابقة الوش (0.45 صارم — 0.65 متساهل)</label><input id="setThr" type="number" step="0.01" min="0.3" max="0.75" value="${st.face_threshold}"></div>
     <button class="btn" onclick="saveSettings()">حفظ</button>
     <div id="setMsg" style="margin-top:10px"></div>
