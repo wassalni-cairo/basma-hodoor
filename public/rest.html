@@ -30,7 +30,7 @@ async function api(path,{method='GET',body}={}){
   return j;
 }
 const S={boot:null,emp:null,place:null,pos:null,posAt:0,selfie:null,thumb:null,face:null,busy:false,
-  adminKey:null,adminTab:'log',records:[],overview:null,map:null,markers:[],trail:null,mapTimer:null,
+  adminKey:null,adminTab:'daily',daily:null,dailyDate:null,records:[],overview:null,map:null,markers:[],trail:null,mapTimer:null,
   shift:null,timer:null,pingTimer:null,lastPing:null,sheet:null,logDate:null};
 
 /* ============ routing ============ */
@@ -413,17 +413,18 @@ function adminView(){
       <div class="field"><label>مفتاح الإدارة</label><input id="keyInp" type="password" placeholder="••••••••"></div>
       <button class="btn" onclick="saveKey()">دخول</button><div id="keyMsg"></div></div>`;
   }
-  const tabs=[['log','السجل'],['live','الخريطة الحية'],['places','الأماكن'],['staff','الموظفين'],['set','الإعدادات']];
+  const tabs=[['daily','الحضور اليومي'],['log','السجل'],['live','الخريطة الحية'],['places','الأماكن'],['staff','الموظفين'],['set','الإعدادات']];
   const tabHtml=tabs.map(([k,l])=>`<button class="tab ${S.adminTab===k?'on':''}" onclick="setTab('${k}')">${l}</button>`).join('');
   let body='';
-  if(S.adminTab==='log')body=logTab();
+  if(S.adminTab==='daily')body=dailyTab();
+  else if(S.adminTab==='log')body=logTab();
   else if(S.adminTab==='live')body=liveTab();
   else if(S.adminTab==='places')body=placesTab();
   else if(S.adminTab==='staff')body=staffTab();
   else body=settingsTab();
   return `<div class="tabs">${tabHtml}</div>${body}`;
 }
-function setTab(t){S.adminTab=t;if(S.mapTimer){clearInterval(S.mapTimer);S.mapTimer=null}render();if(t==='live')loadLive();if(t==='log')loadLog();if((t==='staff'||t==='places')&&!S.overview)loadAdmin()}
+function setTab(t){S.adminTab=t;if(S.mapTimer){clearInterval(S.mapTimer);S.mapTimer=null}render();if(t==='live')loadLive();if(t==='log')loadLog();if(t==='daily')loadDaily();if((t==='staff'||t==='places')&&!S.overview)loadAdmin()}
 function saveKey(){
   const v=$('#keyInp').value.trim(); if(!v)return;
   S.adminKey=v; localStorage.setItem('basma_key',v); render(); loadAdmin();
@@ -459,6 +460,64 @@ function logTab(){
     ${recs.length?`<table><thead><tr><th>الوقت</th><th>الموظف والمكان</th><th>الحالة</th><th class="ph">الصورة</th></tr></thead><tbody>${rows}</tbody></table>`:'<div class="empty"><span class="em">🗂️</span>مفيش سجلات في اليوم ده</div>'}
   </div>`;
 }
+
+function dailyTab(){
+  const d=S.daily;
+  if(!d)return '<div class="card"><div class="small">⏳ جاري تحميل التقرير…</div></div>';
+  const head = `<div class="card">
+    <div class="row" style="align-items:end">
+      <div class="field" style="margin:0"><label>التاريخ</label><input type="date" id="dailyDate" value="${d.date}" onchange="S.dailyDate=this.value;loadDaily()"></div>
+      <button class="btn ghost" style="max-width:110px" onclick="loadDaily()">تحديث</button>
+    </div>
+    <a class="btn soft" style="margin-top:10px;text-align:center;display:flex" href="/api/daily.csv?key=${encodeURIComponent(S.adminKey)}&date=${d.date}">⬇ تصدير التقرير (CSV عربي)</a>
+    <div class="hr"></div>
+    <div class="row" style="text-align:center">
+      <div><div class="big" style="font-size:22px">${d.total}</div><div class="small">إجمالي الموظفين</div></div>
+      <div><div class="big" style="font-size:22px;color:var(--ok)">${d.present}</div><div class="small">لهم حالة اليوم</div></div>
+      <div><div class="big" style="font-size:22px;color:var(--muted)">${d.total-d.present}</div><div class="small">من غير حالة</div></div>
+    </div>
+  </div>`;
+  const sections = d.sectors.map(s=>`
+    <div class="card" style="padding:0;overflow:hidden">
+      <div style="background:${s.color};color:#fff;padding:10px 14px;display:flex;justify-content:space-between;align-items:center">
+        <b>${esc(s.name)}</b><span style="font-size:12px;opacity:.9">${s.rows.length} موظف</span>
+      </div>
+      <div style="overflow-x:auto">
+        <table style="min-width:0"><thead><tr><th>م</th><th>الكود</th><th>الموظف</th><th>المحافظة</th><th>حالة اليوم</th></tr></thead>
+        <tbody>${s.rows.map(r=>`<tr>
+          <td class="mono">${r.idx}</td>
+          <td class="mono">${esc(r.code)}</td>
+          <td>${esc(r.name)}</td>
+          <td class="small">${esc(r.gov)}</td>
+          <td onclick="editStatus('${r.employee_id}','${esc(r.name)}','${esc(r.status)}')" style="cursor:pointer;white-space:normal">
+            <span class="${r.source==='none'?'small':''}">${esc(r.status)}</span>
+            ${r.source==='auto'?'<span class="badge brand">تلقائي</span>':''}
+            ${r.source==='manual'?'<span class="badge">يدوي</span>':''}
+          </td>
+        </tr>`).join('')||'<tr><td colspan="5" class="small">مفيش موظفين في القطاع ده</td></tr>'}</tbody></table>
+      </div>
+    </div>`).join('');
+  return `<div class="card" style="padding:14px 16px"><h1 style="margin:0;font-size:18px">${esc(d.title)}</h1><p class="sub" style="margin-top:4px">اضغط على حالة أي موظف لتعديلها يدويًا</p></div>` + head + sections;
+}
+function editStatus(id,name,cur){
+  sheet(`<h2>حالة اليوم — ${esc(name)}</h2>
+    <div class="field"><label>الحالة</label><input id="stInp" value="${esc(cur)}"></div>
+    <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px">
+      ${['حضور بالادارة','في الطريق للادارة','اجازة','مأمورية عمل','لم يتم الافادة'].map(t=>`<button class="btn ghost sm" onclick="document.getElementById('stInp').value='${t}'">${t}</button>`).join('')}
+    </div>
+    <div class="row"><button class="btn" onclick="saveStatus('${id}')">حفظ</button><button class="btn ghost" onclick="clearStatus('${id}')">رجّع للتلقائي</button></div>`);
+}
+async function saveStatus(id){
+  const st=$('#stInp').value.trim();
+  try{await api('/daily/status?key='+encodeURIComponent(S.adminKey),{method:'POST',body:{employee_id:id,date:(S.daily&&S.daily.date)||todayISO(),status:st}});closeSheet();loadDaily()}catch(e){alert(e.message)}
+}
+async function clearStatus(id){
+  try{await api('/daily/status?key='+encodeURIComponent(S.adminKey),{method:'POST',body:{employee_id:id,date:(S.daily&&S.daily.date)||todayISO(),status:''}});closeSheet();loadDaily()}catch(e){alert(e.message)}
+}
+async function loadDaily(){
+  if(!S.adminKey)return;
+  try{S.daily=await api('/daily?key='+encodeURIComponent(S.adminKey)+'&date='+(S.dailyDate||todayISO()));render()}catch(e){}
+}
 function liveTab(){
   return `<div class="card">
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
@@ -486,7 +545,7 @@ function staffTab(){
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px"><h2>الموظفين (${es.length})</h2><button class="btn soft sm" onclick="editEmployee()">+ موظف</button></div>
     <div class="list">${es.map(e=>`<div class="item" onclick="editEmployee('${e.id}')">
       <img class="thumb" src="/api/employee-photo-img?id=${e.id}" alt="" style="width:38px;height:38px">
-      <div><div class="t">${esc(e.name)}</div><div class="d">${esc(e.phone||'')} ${e.has_photo?'':'· ⚠ مفيش صورة مرجعية'}</div></div>
+      <div><div class="t">${esc(e.name)}</div><div class="d">${esc(e.code||'')} · ${esc(e.sector||'')} · ${esc(e.gov||'')} ${e.has_photo?'':'· ⚠ مفيش صورة'}</div></div>
       <span class="go">تعديل</span></div>`).join('')||'<div class="empty">مفيش موظفين</div>'}</div>
   </div>`;
 }
@@ -547,7 +606,12 @@ function editEmployee(id){
   const e=((S.overview&&S.overview.employees)||[]).find(x=>x.id===id)||{name:'',phone:'',place_id:''};
   const ps=(S.overview&&S.overview.places)||[];
   sheet(`<h2>${id?'تعديل موظف':'موظف جديد'}</h2>
-    <div class="field"><label>الاسم</label><input id="eName" value="${esc(e.name)}"></div>
+    <div class="row">
+      <div class="field"><label>كود الموظف</label><input id="eCode" value="${esc(e.code||'')}" inputmode="numeric"></div>
+      <div class="field"><label>القطاع</label><select id="eSector">${['المركزية','بحري','قبلي'].map(v=>`<option ${e.sector===v?'selected':''}>${v}</option>`).join('')}</select></div>
+    </div>
+    <div class="field"><label>الاسم (ثلاثي)</label><input id="eName" value="${esc(e.name)}"></div>
+    <div class="field"><label>المحافظة</label><input id="eGov" value="${esc(e.gov||'')}" placeholder="القاهرة / المنصورة / قنا …"></div>
     <div class="field"><label>الموبايل</label><input id="ePhone" value="${esc(e.phone||'')}" inputmode="tel"></div>
     <div class="field"><label>المكان الأساسي (اختياري)</label><select id="ePlace"><option value="">—</option>${ps.map(p=>`<option value="${p.id}" ${e.place_id===p.id?'selected':''}>${esc(p.name)}</option>`).join('')}</select></div>
     <div class="field"><label>صورة مرجعية للوش ${id?'(سيبها فاضية لو مش عايز تغيرها)':''}</label>
@@ -568,7 +632,7 @@ async function empPhoto(input){
   const h=$('#ePhotoHint'); if(h)h.style.display='none';
 }
 async function saveEmployee(id){
-  const body={id:id||undefined,name:$('#eName').value.trim(),phone:$('#ePhone').value.trim(),place_id:$('#ePlace').value||null};
+  const body={id:id||undefined,name:$('#eName').value.trim(),phone:$('#ePhone').value.trim(),place_id:$('#ePlace').value||null,code:$('#eCode').value.trim(),sector:$('#eSector').value,gov:$('#eGov').value.trim()};
   if(pendingEmpPhoto){body.photo=pendingEmpPhoto;body.thumb=await shrink(pendingEmpPhoto,200)}
   try{await api('/admin/employee?key='+encodeURIComponent(S.adminKey),{method:'POST',body});pendingEmpPhoto=null;closeSheet();await loadAdmin()}
   catch(e){alert(e.message)}
@@ -583,6 +647,7 @@ async function loadAdmin(){
   try{
     S.overview=await api('/admin/overview?key='+encodeURIComponent(S.adminKey));
     render();
+    if(S.adminTab==='daily')loadDaily();
     if(S.adminTab==='log')loadLog();
     if(S.adminTab==='live')loadLive();
 
