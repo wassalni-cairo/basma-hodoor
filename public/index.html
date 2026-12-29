@@ -155,7 +155,7 @@ async function api(path,{method='GET',body}={}){
   return j;
 }
 const S={boot:null,emp:null,place:null,pos:null,posAt:0,selfie:null,thumb:null,face:null,busy:false,
-  adminKey:null,adminSetup:null,adminTab:'daily',daily:null,dailyDate:null,pin:null,pinErr:'',records:[],overview:null,map:null,markers:[],trail:null,mapTimer:null,
+  adminKey:null,adminSetup:null,adminTab:'daily',placeQ:'',placeGov:'',placeKind:'',placeLimit:60,daily:null,dailyDate:null,pin:null,pinErr:'',records:[],overview:null,map:null,markers:[],trail:null,mapTimer:null,
   shift:null,timer:null,pingTimer:null,lastPing:null,sheet:null,logDate:null};
 
 /* ============ routing ============ */
@@ -367,18 +367,30 @@ function pickEmployeeView(){
 
 function openPlaces(){
   const places=S.boot.places;
-  const byGov={};places.forEach(p=>{(byGov[p.gov]=byGov[p.gov]||[]).push(p)});
-  const body=Object.keys(byGov).map(g=>`
-    <div style="margin-bottom:12px">
-      <div class="small" style="font-weight:800;color:var(--ink);margin-bottom:6px">${esc(g)}</div>
-      <div class="list">${byGov[g].map(p=>{
-        const d=S.pos?Math.round(hav(S.pos.lat,S.pos.lng,p.lat,p.lng)):null;
-        return `<div class="item ${S.place&&S.place.id===p.id?'sel':''}" onclick="pickPlace('${p.id}')">
-          <span class="ic">${p.kind==='قسم'?'🚔':'🏛️'}</span>
-          <div><div class="t">${esc(p.name)}</div><div class="d">${esc(p.kind)} · نطاق ${p.radius} م ${d!=null?'· '+d+' م منك':''}</div></div>
-          <span class="go">›</span></div>`}).join('')}</div>
-    </div>`).join('');
-  sheet(`<h2>اختار المكان</h2><p class="sub" style="margin-bottom:12px">${places.length} مكان في ${Object.keys(byGov).length} محافظة</p>${body}`);
+  const govs=[...new Set(places.map(p=>p.gov))].sort();
+  if(!S.pickGov) S.pickGov = (S.emp&&S.emp.gov&&govs.includes(S.emp.gov)) ? S.emp.gov : '';
+  sheet(`<h2>اختار المكان</h2>
+    <p class="sub" style="margin-bottom:10px">${places.length} مكان في ${govs.length} محافظة</p>
+    <div class="field"><input id="pickQ" placeholder="دوّر بالاسم…" value="${esc(S.pickQ||'')}" oninput="S.pickQ=this.value;renderPickList()"></div>
+    <div class="field"><select id="pickGov" onchange="S.pickGov=this.value;renderPickList()">
+      <option value="">كل المحافظات</option>
+      ${govs.map(g=>`<option value="${esc(g)}" ${S.pickGov===g?'selected':''}>${esc(g)} (${places.filter(p=>p.gov===g).length})</option>`).join('')}
+    </select></div>
+    <div id="pickList"></div>`);
+  renderPickList();
+}
+function renderPickList(){
+  const places=S.boot.places;
+  const q=(S.pickQ||'').trim(), g=S.pickGov||'';
+  let list=places.filter(p=>(!q||(p.name||'').includes(q))&&(!g||p.gov===g));
+  if(S.pos) list=list.map(p=>({...p,d:Math.round(hav(S.pos.lat,S.pos.lng,p.lat,p.lng))})).sort((a,b)=>a.d-b.d);
+  const shown=list.slice(0,40);
+  const box=$('#pickList'); if(!box)return;
+  box.innerHTML=`<div class="small" style="margin-bottom:8px">${list.length} نتيجة${list.length>shown.length?' · بيظهر '+shown.length+' أقرب':''}</div>
+    <div class="list">${shown.map(p=>`<div class="item ${S.place&&S.place.id===p.id?'sel':''}" onclick="pickPlace('${p.id}')">
+      <span class="ic">${p.kind==='محكمة'?'🏛️':p.kind==='نيابة'?'⚖️':'🚔'}</span>
+      <div><div class="t">${esc(p.name)}</div><div class="d">${esc(p.kind)} · ${esc(p.gov)} ${p.d!=null?'· '+p.d+' م منك':''}</div></div>
+      <span class="go">›</span></div>`).join('')||'<div class="empty">مفيش نتايج — جرّب اسم تاني</div>'}</div>`;
 }
 function pickPlace(id){S.place=S.boot.places.find(p=>p.id===id);S.pos=null;closeSheet();render()}
 function switchEmp(){localStorage.removeItem('basma_emp');S.emp=null;S.pin=null;S.selfie=null;stopCam();render()}
@@ -694,14 +706,39 @@ function liveTab(){
   </div>`;
 }
 function placesTab(){
-  const ps=(S.overview&&S.overview.places)||[];
+  const all=(S.overview&&S.overview.places)||[];
+  const govs=[...new Set(all.map(p=>p.gov))].sort();
+  const kinds=[...new Set(all.map(p=>p.kind))];
   return `<div class="card">
-    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px"><h2>الأماكن (${ps.length})</h2><button class="btn soft sm" onclick="editPlace()">+ مكان جديد</button></div>
-    <div class="list">${ps.map(p=>`<div class="item" onclick='editPlace(${JSON.stringify(p).replace(/'/g,'&#39;')})'>
-      <span class="ic">${p.kind==='قسم'?'🚔':'🏛️'}</span>
-      <div><div class="t">${esc(p.name)}</div><div class="d">${esc(p.gov)} · ${p.lat.toFixed(4)}, ${p.lng.toFixed(4)} · نطاق ${p.radius} م ${p.coords_verified?'':'· <span style="color:#b45309">إحداثيات تقديرية</span>'}</div></div>
-      <span class="go">تعديل</span></div>`).join('')||'<div class="empty">مفيش أماكن</div>'}</div>
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
+      <h2>الأماكن (${all.length})</h2><button class="btn soft sm" onclick="editPlace()">+ مكان جديد</button>
+    </div>
+    <div class="field" style="margin-bottom:8px"><input id="placeQ" placeholder="دوّر بالاسم…" value="${esc(S.placeQ||'')}" oninput="S.placeQ=this.value;S.placeLimit=60;renderPlacesList()"></div>
+    <div class="row" style="margin-bottom:8px">
+      <select id="placeGov" onchange="S.placeGov=this.value;S.placeLimit=60;renderPlacesList()">
+        <option value="">كل المحافظات (${govs.length})</option>
+        ${govs.map(g=>`<option value="${esc(g)}" ${S.placeGov===g?'selected':''}>${esc(g)} (${all.filter(p=>p.gov===g).length})</option>`).join('')}
+      </select>
+      <select id="placeKind" onchange="S.placeKind=this.value;S.placeLimit=60;renderPlacesList()">
+        <option value="">كل الأنواع</option>
+        ${kinds.map(k=>`<option value="${esc(k)}" ${S.placeKind===k?'selected':''}>${esc(k)} (${all.filter(p=>p.kind===k).length})</option>`).join('')}
+      </select>
+    </div>
+    <div id="placesList"></div>
   </div>`;
+}
+function renderPlacesList(){
+  const all=(S.overview&&S.overview.places)||[];
+  const q=(S.placeQ||'').trim(), g=S.placeGov||'', k=S.placeKind||'';
+  const filtered=all.filter(p=>(!q||(p.name||'').includes(q))&&(!g||p.gov===g)&&(!k||p.kind===k));
+  const shown=filtered.slice(0,S.placeLimit||60);
+  const box=$('#placesList'); if(!box)return;
+  box.innerHTML=`<div class="small" style="margin-bottom:8px">${filtered.length} نتيجة${filtered.length>shown.length?' · بيظهر '+shown.length:''}</div>
+    <div class="list">${shown.map(p=>`<div class="item" onclick='editPlace(${JSON.stringify(p).replace(/'/g,'&#39;')})'>
+      <span class="ic">${p.kind==='محكمة'?'🏛️':p.kind==='نيابة'?'⚖️':'🚔'}</span>
+      <div><div class="t">${esc(p.name)}</div><div class="d">${esc(p.kind)} · ${esc(p.gov)} · نطاق ${p.radius} م ${p.coords_verified?'':'· <span style="color:#b45309">إحداثيات تقديرية</span>'}</div></div>
+      <span class="go">تعديل</span></div>`).join('')||'<div class="empty">مفيش نتايج</div>'}</div>
+    ${filtered.length>shown.length?`<button class="btn ghost" style="margin-top:10px" onclick="S.placeLimit=(S.placeLimit||60)+120;renderPlacesList()">عرض أكتر (${filtered.length-shown.length} فاضل)</button>`:''}`;
 }
 function staffTab(){
   const es=(S.overview&&S.overview.employees)||[];
@@ -934,6 +971,7 @@ function render(){
     setTimeout(tickTimer,50);
   }
   if(view==='admin'&&S.adminKey&&!S.overview)loadAdmin();
+  if(view==='admin'&&S.adminKey&&S.adminTab==='places')renderPlacesList();
   const w=$('#whoami'); if(w&&S.emp)w.textContent=S.emp.name;
 }
 window.addEventListener('hashchange',()=>{S.overview=null;render();if(location.hash.startsWith('#/admin'))loadAdmin()});
