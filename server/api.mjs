@@ -108,6 +108,10 @@ async function api(request, env, url) {
   let body = null;
   if (method === 'POST' || method === 'DELETE') body = await request.json().catch(() => ({}));
 
+  if (path === '/ping' && method === 'GET') {
+    return json({ ok: true, ts: now() });
+  }
+
   if (path === '/admin/status' && method === 'GET') {
     const h = await getSetting(db, 'admin_password_hash', '');
     return json({ setup: !!h });
