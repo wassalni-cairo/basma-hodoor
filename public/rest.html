@@ -597,9 +597,31 @@ function settingsTab(){
     <button class="btn" onclick="saveSettings()">حفظ</button>
     <div id="setMsg" style="margin-top:10px"></div>
     <div class="hr"></div>
-    <p class="small">مفتاح الإدارة محفوظ على الجهاز ده بس. لو عايز تشارك اللوحة مع حد، ابعتهوله مع اللينك.</p>
+    <h2 style="margin-bottom:8px">تغيير كلمة السر</h2>
+    <p class="sub" style="margin-bottom:10px">بعد التغيير، أي جهاز تاني داخل على اللوحة هيطلب الباسورد الجديد.</p>
+    <div class="field"><label>الباسورد الحالي</label><input id="pwCur" type="password" autocomplete="current-password"></div>
+    <div class="field"><label>الباسورد الجديد (8 حروف على الأقل)</label><input id="pwNew" type="password" autocomplete="new-password"></div>
+    <div class="field"><label>تأكيد الباسورد الجديد</label><input id="pwNew2" type="password" autocomplete="new-password"></div>
+    <button class="btn" onclick="changePassword()">حفظ الباسورد الجديد</button>
+    <div id="pwChangeMsg" style="margin-top:10px"></div>
+    <div class="hr"></div>
     <button class="btn ghost" onclick="adminLogout()">خروج من لوحة الإدارة</button>
   </div>`;
+}
+
+async function changePassword(){
+  const cur=$('#pwCur').value, nw=$('#pwNew').value, nw2=$('#pwNew2').value;
+  const box=$('#pwChangeMsg');
+  if(nw.length<8){box.innerHTML='<div class="banner bad"><div>الباسورد الجديد لازم 8 حروف على الأقل</div></div>';return}
+  if(nw!==nw2){box.innerHTML='<div class="banner bad"><div>الباسورد الجديد وتأكيده مش زي بعض</div></div>';return}
+  try{
+    const r=await api('/admin/password?t='+encodeURIComponent(S.adminKey),{method:'POST',body:{current:cur,next:nw}});
+    S.adminKey=r.token; localStorage.setItem('basma_admin_token',r.token);
+    $('#pwCur').value=''; $('#pwNew').value=''; $('#pwNew2').value='';
+    box.innerHTML='<div class="banner ok"><div><b>تم تغيير كلمة السر.</b><br>الباسورد الجديد بقى شغال، وأي جلسة قديمة على أي جهاز تاني اتلغت. سجّل الباسورد الجديد في مكان آمن.</div></div>';
+  }catch(e){
+    box.innerHTML=`<div class="banner bad"><div>${esc(e.message)}</div></div>`;
+  }
 }
 async function saveSettings(){
   const ping=Number($('#setPing').value),thr=Number($('#setThr').value);
