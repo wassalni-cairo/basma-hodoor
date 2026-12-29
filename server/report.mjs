@@ -8,12 +8,8 @@ const REG = new URL('../assets/Amiri-Regular.ttf', import.meta.url).pathname;
 const BOLD = new URL('../assets/Amiri-Bold.ttf', import.meta.url).pathname;
 
 function rtl(t) {
-  const s = String(t == null ? '' : t);
-  if (!s) return '';
-  try {
-    const shaped = reshaper.ArabicShaper.convertArabic(s);
-    return bidi.getReorderedString(shaped, bidi.getEmbeddingLevels(shaped, 'rtl'));
-  } catch (e) { return s; }
+  // pdfkit/fontkit already shapes and orders Arabic itself — pass the raw string
+  return String(t == null ? '' : t);
 }
 
 function cairoTime(iso) {
@@ -116,7 +112,7 @@ export function toXlsx(rows, meta) {
   const aoa = [HEAD, ...rows.map((r) => KEYS.map((k) => r[k]))];
   const ws = XLSX.utils.aoa_to_sheet(aoa);
   ws['!cols'] = [12, 9, 26, 12, 12, 11, 12, 30, 14, 11, 42, 14, 12, 18, 40].map((w) => ({ wch: w }));
-  ws['!views'] = [{ rightToLeft: true }];
+  ws['!views'] = [{ RTL: true }];
   ws['!autofilter'] = { ref: XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: aoa.length - 1, c: HEAD.length - 1 } }) };
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, 'الحضور التفصيلي');
@@ -138,8 +134,8 @@ export function toPdf(rows, meta) {
       const cols = [
         { k: 'date', w: 50, t: 'التاريخ' }, { k: 'code', w: 34, t: 'الكود' }, { k: 'name', w: 92, t: 'الاسم' },
         { k: 'sector', w: 44, t: 'القطاع' }, { k: 'gov', w: 46, t: 'المحافظة' }, { k: 'in', w: 36, t: 'الحضور' },
-        { k: 'out', w: 36, t: 'الانصراف' }, { k: 'place', w: 96, t: 'مكان الحضور' }, { k: 'placeGov', w: 50, t: 'محافظة المكان' },
-        { k: 'dist', w: 34, t: 'المسافة' }, { k: 'map', w: 34, t: 'الموقع' }, { k: 'win', w: 40, t: 'جوه النافذة' },
+        { k: 'out', w: 36, t: 'الانصراف' }, { k: 'place', w: 104, t: 'المكان' }, { k: 'placeGov', w: 52, t: 'محافظة المكان' },
+        { k: 'dist', w: 34, t: 'المسافة' }, { k: 'map', w: 34, t: 'الموقع' }, { k: 'win', w: 44, t: 'داخل النافذة' },
         { k: 'pts', w: 34, t: 'نقاط' }, { k: 'task', w: 55, t: 'نوع العمل' }, { k: 'note', w: 100, t: 'الأعمال المكلف بها' },
       ];
       const total = cols.reduce((s, c) => s + c.w, 0);
@@ -167,10 +163,10 @@ export function toPdf(rows, meta) {
       };
 
       let y = head();
-      doc.font('ar').fontSize(6.5);
+      doc.font('ar').fontSize(7);
       let i = 0;
       for (const r of rows) {
-        if (y + rowH > H - 30) { doc.addPage(); y = head(); doc.font('ar').fontSize(6.5); }
+        if (y + rowH > H - 30) { doc.addPage(); y = head(); doc.font('ar').fontSize(7); }
         if (i % 2 === 0) doc.rect(x0, y, total, rowH).fill('#f3f6f5').fillColor('#000');
         let x = x0 + total;
         for (const c of cols) {
