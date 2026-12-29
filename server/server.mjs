@@ -21,6 +21,12 @@ const TYPES = {
 
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://' + (req.headers.host || 'localhost'));
+  const t0 = Date.now();
+  const ip = String((req.headers['x-forwarded-for'] || '').split(',')[0] || req.socket.remoteAddress || '-').trim();
+  const ua = String(req.headers['user-agent'] || '-').slice(0, 80);
+  res.on('finish', () => {
+    console.log('REQ ' + new Date().toISOString() + ' ' + req.method + ' ' + url.pathname + ' ' + res.statusCode + ' ' + (Date.now() - t0) + 'ms ip=' + ip + ' ua="' + ua + '"');
+  });
 
   if (url.pathname.startsWith('/api/')) {
     let body = null;
