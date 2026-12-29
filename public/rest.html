@@ -282,11 +282,10 @@ function homeView(){
       </div>
       <div class="row" style="margin-top:10px">
         <button class="btn" onclick="takePhoto()">📸 التقط</button>
-        <button class="btn ghost" onclick="openPicker('cam')">📷 صورة بالكاميرا</button>
+        <button class="btn ghost" onclick="openPicker('cam')">📷 كاميرا الموبايل</button>
       </div>
-      <button class="btn ghost" style="margin-top:8px" onclick="openPicker('gal')">🖼️ اختار صورة من المعرض</button>
       <input id="pickCam" type="file" accept="image/*" capture="user" style="position:absolute;left:-9999px;top:0;width:1px;height:1px;opacity:0" onchange="uploadPhoto(this)">
-      <input id="pickGal" type="file" accept="image/*" style="position:absolute;left:-9999px;top:0;width:1px;height:1px;opacity:0" onchange="uploadPhoto(this)">
+      <p class="small" style="margin-top:8px;color:#6b7280">الصورة لازم تتاخد من كاميرا الموبايل — مفيش رفع من المعرض.</p>
       ${S.boot.demo?`<div class="row" style="margin-top:8px"><button class="btn soft" onclick="demoPhoto()">صورة الموظف (تجريبي)</button><button class="btn soft" onclick="demoOther()">صورة شخص تاني (تجريبي)</button></div>`:''}
     `}
   </div>
@@ -379,11 +378,12 @@ async function takePhoto(){
   if(!d){photoError('الكاميرا مش جاهزة — استنى لحظة أو ارفع صورة');return}
   try{
     const r=await prepareSelfie(d);
-    S.selfie=r.selfie; S.thumb=r.thumb; stopCam(); render();
+    S.selfie=r.selfie; S.thumb=r.thumb; S.camSrc='live'; stopCam(); render();
   }catch(e){photoError(e.message)}
 }
 function openPicker(kind){
-  const el=document.getElementById(kind==='cam'?'pickCam':'pickGal');
+  if(kind!=='cam')return;
+  const el=document.getElementById('pickCam');
   if(!el){photoError('المتصفح مش بيدعم اختيار الصور');return}
   try{el.click()}
   catch(e){photoError('تعذر فتح اختيار الصورة — جرّب من إعدادات المتصفح تسمح بالصور')}
@@ -392,7 +392,7 @@ async function uploadPhoto(input){
   const f=input.files&&input.files[0]; if(!f)return;
   try{
     const r=await prepareSelfie(f,{isFile:true});
-    S.selfie=r.selfie; S.thumb=r.thumb; stopCam(); render();
+    S.selfie=r.selfie; S.thumb=r.thumb; S.camSrc='capture'; stopCam(); render();
   }catch(e){
     photoError(e.message);
     input.value='';
@@ -449,8 +449,8 @@ async function submitAttendance(){
       <br><span class="small">لو انت جوه المكان فعلاً، اضغط «تحديث الموقع» لحد ما المسافة تبقى جوه النطاق.</span></div></div>`);
     return;
   }
-  if(!S.selfie){
-    preMsg('<div class="banner warn"><div><b>ناقص سيلفي.</b><br>خد صورة بالكاميرا أو اختار صورة من المعرض.</div></div>');
+  if(!S.selfie||!(S.camSrc==='live'||S.camSrc==='capture')){
+    preMsg('<div class="banner warn"><div><b>ناقص سيلفي من الكاميرا.</b><br>اضغط «التقط» أو «كاميرا الموبايل» وخد الصورة دلوقتي — الرفع من المعرض مش مسموح.</div></div>');
     return;
   }
   S.busy=true;render();
@@ -465,11 +465,11 @@ async function submitAttendance(){
       employee_id:S.emp.id,place_id:S.place.id,kind:'in',pin:S.pin,
       lat:S.pos.lat,lng:S.pos.lng,accuracy:S.pos.accuracy,
       selfie:S.selfie,thumb:S.thumb,face_status:face.status,face_distance:face.distance,
-      work_note:S.workNote||'',work_task:S.workTask||''}});
+      work_note:S.workNote||'',work_task:S.workTask||'',camera:S.camSrc==='live'||S.camSrc==='capture'}});
     S.busy=false;S.face=face;
     statusPill(res.ok?'تم التسجيل':'مرفوض',res.ok?'ok':'');
     showResult(res,face);
-    S.selfie=null;S.thumb=null;S.workNote='';S.workTask='';
+    S.selfie=null;S.thumb=null;S.workNote='';S.workTask='';S.camSrc=null;
   }catch(e){
     S.busy=false;statusPill('خطأ');
     const box=$('#result'); if(box)box.innerHTML=`<div class="banner bad"><div><b>مش قدرنا نسجل.</b><br>${esc(e.message)}<br><span class="small">جرّب خد سيلفي تاني، أو اتأكد من النت.</span></div></div>`;
