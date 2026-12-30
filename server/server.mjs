@@ -101,7 +101,7 @@ async function refreshDdns() {
   try {
     const u = 'https://dynv6.com/api/update?hostname=' + encodeURIComponent(DDNS_HOST) +
       '&token=' + encodeURIComponent(DDNS_TOKEN) + (DDNS_IP ? '&ipv4=' + encodeURIComponent(DDNS_IP) : '');
-    const r = await fetch(u, { signal: AbortSignal.timeout(20000) });
+    const r = await fetch(u, { headers: { 'user-agent': 'basma-hodoor/1.0 (+render)' }, signal: AbortSignal.timeout(45000) });
     console.log('DDNS ' + new Date().toISOString() + ' ' + DDNS_HOST + ' ' + r.status + ' ' + (await r.text()).slice(0, 80));
   } catch (e) {
     console.log('DDNS error ' + new Date().toISOString() + ' ' + (e && e.message));
