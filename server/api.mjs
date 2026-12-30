@@ -359,7 +359,7 @@ async function api(request, env, url) {
   if (path === '/live' && method === 'GET') {
     if (!(await requireAdmin(env, url, body))) return err('مفتاح الإدارة غلط', 401);
     const rows = await db.prepare(`SELECT s.id AS shift_id, s.employee_id, e.name AS employee, e.code, s.start_ts, s.last_ping_ts, s.ping_count,
-        p.name AS place_name, p.gov, p.radius,
+        p.name AS place_name, p.gov, p.radius, s.place_id,
         (SELECT lat FROM pings WHERE shift_id=s.id ORDER BY ts DESC LIMIT 1) AS lat,
         (SELECT lng FROM pings WHERE shift_id=s.id ORDER BY ts DESC LIMIT 1) AS lng,
         (SELECT accuracy FROM pings WHERE shift_id=s.id ORDER BY ts DESC LIMIT 1) AS accuracy,

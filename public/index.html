@@ -686,6 +686,14 @@ function shiftView(){
   const emp=S.emp;
   if(!emp)return pickEmployeeView();
   const sh=S.shift;
+  const pingMin=Number((S.boot&&S.boot.settings&&S.boot.settings.ping_minutes)||1);
+  const lastMs=sh&&sh.last_ping_ts?new Date(sh.last_ping_ts).getTime():0;
+  const ageMin=lastMs?(Date.now()-lastMs)/60000:Infinity;
+  const trackBadge=!sh?'':(!inLocWindow()
+    ?'<span class="badge warn">⏸ التتبع متوقف — برّه نافذة التتبع</span>'
+    :(ageMin<=Math.max(4,pingMin*4)
+      ?'<span class="badge ok">● التتبع شغال</span>'
+      :'<span class="badge warn">⚠ مفيش إرسال حديث للموقع</span>'));
   return `
   <div class="card">
     <h1 style="margin-bottom:2px">${sh?'الشيفت شغال':'ابدأ شيفت'}</h1>
@@ -698,7 +706,7 @@ function shiftView(){
         <p class="sub">بدأ ${fmtT(sh.start_ts)}</p>
         <div class="big mono" id="shiftTimer">00:00:00</div>
       </div>
-      <span class="badge ok">● التتبع شغال</span>
+      ${trackBadge}
     </div>
     <div class="hr"></div>
     <div class="kv"><span>المكان المرتبط</span><b>${esc(sh.place_name||'—')}</b></div>
@@ -739,6 +747,13 @@ function locWin(){const st=(S.boot&&S.boot.settings)||{};return [st.loc_start||'
 function inLocWindow(){const w=locWin();const a=w[0],b=w[1];const hm=cairoNowHM();if(a===b)return true;return a<b?(hm>=a&&hm<b):(hm>=a||hm<b)}
 function havM(a,b){const R=6371000,r=Math.PI/180,dLa=(b.lat-a.lat)*r,dLo=(b.lng-a.lng)*r;
   const x=Math.sin(dLa/2)**2+Math.cos(a.lat*r)*Math.cos(b.lat*r)*Math.sin(dLo/2)**2;return 2*R*Math.asin(Math.min(1,Math.sqrt(x)));}
+function nearestPlaceTo(s){
+  if(s.lat==null||s.lng==null)return null;
+  const ps=(S.overview&&S.overview.places)||[];
+  let best=null;
+  for(const p of ps){const d=havM({lat:s.lat,lng:s.lng},{lat:p.lat,lng:p.lng});if(!best||d<best.d)best={id:p.id,name:p.name,gov:p.gov,d};}
+  return best;
+}
 function schedulePings(minutes){
   if(S.pingTimer)clearInterval(S.pingTimer);
   const ms=Math.max(1,Number(minutes)||1)*60000;
@@ -1254,10 +1269,13 @@ async function loadLive(){
       const stale=s.last_ts&&(Date.now()-new Date(s.last_ts).getTime())>Math.max(5*60000,(S.boot.settings.ping_minutes*4)*60000);
       const inside=s.inside===1;
       const cls=stale?'':(inside?'ok':'warn');
-      const txt=stale?'متأخر · مفيش تحديث':(inside?'جوه النطاق':'برّه النطاق');
+      const near=nearestPlaceTo(s);
+      let txt=stale?'متأخر · مفيش تحديث':(inside?'جوه النطاق':'برّه النطاق');
+      if(!stale&&s.distance!=null)txt+=' · '+fmtDist(Math.round(s.distance))+(s.place_name?' من '+esc(s.place_name):'');
+      const nearLine=(!stale&&!inside&&near)?` · أقرب مكان: ${esc(near.name)} (${fmtDist(Math.round(near.d))})`:'';
       return `<div class="item" onclick="showTrail('${s.employee_id}','${esc(s.employee||'')}')">
         <span class="ic">👤</span>
-        <div><div class="t">${esc(s.employee)} <span class="mono small" style="color:#6b7280">${esc(s.code||'')}</span></div><div class="d">${esc(s.gov||'—')} · ${esc(s.place_name||'—')} · آخر تحديث ${minsAgo(s.last_ts)}</div></div>
+        <div><div class="t">${esc(s.employee)} <span class="mono small" style="color:#6b7280">${esc(s.code||'')}</span></div><div class="d">${esc(s.gov||'—')} · ${esc(s.place_name||'—')} · آخر تحديث ${minsAgo(s.last_ts)}${nearLine}</div></div>
         <span class="badge ${cls}">${txt}</span></div>`}).join('')}</div>`:'<div class="empty"><span class="em">🌙</span>مفيش حد في شيفت دلوقتي</div>';
   }
   drawMap(sh);
@@ -1276,9 +1294,11 @@ function drawMap(shifts){
   }
   S.placeLayer.clearLayers();
   const ps=(S.overview&&S.overview.places)||[];
+  const shiftPlaces=new Set((shifts||[]).map(x=>x.place_id).filter(Boolean));
   ps.forEach(p=>{
-    L.circle([p.lat,p.lng],{radius:p.radius,color:'#0d7c6a',weight:1,fillColor:'#0d7c6a',fillOpacity:.08}).addTo(S.placeLayer);
-    L.marker([p.lat,p.lng],{icon:dotIcon('#0d7c6a','🏛')}).bindPopup(`<b>${esc(p.name)}</b><br>${esc(p.gov)}`).addTo(S.placeLayer);
+    const on=shiftPlaces.has(p.id);
+    L.circle([p.lat,p.lng],{radius:p.radius,color:on?'#0d7c6a':'#9aa7b4',weight:on?2:1,opacity:on?1:.5,dashArray:on?null:'3 7',fillColor:on?'#0d7c6a':'#9aa7b4',fillOpacity:on?.12:.03}).addTo(S.placeLayer);
+    L.marker([p.lat,p.lng],{icon:dotIcon(on?'#0d7c6a':'#9aa7b4','🏛')}).bindPopup(`<b>${esc(p.name)}</b><br>${esc(p.gov)}<br>النطاق ${p.radius} متر`).addTo(S.placeLayer);
   });
   const pts=[];
   (shifts||[]).forEach(s=>{
@@ -1287,7 +1307,8 @@ function drawMap(shifts){
     const inside=s.inside===1;
     const stale=s.last_ts&&(Date.now()-new Date(s.last_ts).getTime())>Math.max(5*60000,(S.boot.settings.ping_minutes*4)*60000);
     const color=stale?'#6b7280':(inside?'#15803d':'#b45309');
-    L.marker([s.lat,s.lng],{icon:dotIcon(color,stale?'⏱':'👤')}).bindPopup(`<b>${esc(s.employee)}</b> · ${esc(s.code||'')}<br>${esc(s.gov||'')} · ${esc(s.place_name||'')}<br>${s.distance!=null?s.distance+' متر':'—'}<br>آخر تحديث ${minsAgo(s.last_ts)}${stale?'<br><b>متأخر</b>':''}`).addTo(S.placeLayer);
+    const nearP=nearestPlaceTo(s);
+    L.marker([s.lat,s.lng],{icon:dotIcon(color,stale?'⏱':'👤')}).bindPopup(`<b>${esc(s.employee)}</b> · ${esc(s.code||'')}<br>${esc(s.gov||'')} · ${esc(s.place_name||'')}<br>${s.distance!=null?fmtDist(Math.round(s.distance))+' من '+esc(s.place_name||''):'—'}${(!inside&&nearP)?'<br>أقرب مكان: '+esc(nearP.name)+' ('+fmtDist(Math.round(nearP.d))+')':''}<br>آخر تحديث ${minsAgo(s.last_ts)}${stale?'<br><b>متأخر</b>':''}`).addTo(S.placeLayer);
   });
   if(pts.length)S.map.fitBounds(L.latLngBounds(pts).pad(.4),{maxZoom:14});
 }
