@@ -88,3 +88,26 @@ const server = http.createServer(async (req, res) => {
 
 const port = process.env.PORT || 8080;
 server.listen(port, () => console.log('basma listening on ' + port));
+
+// ---------------------------------------------------------------------------
+// مُحدِّث سجل DNS المجاني (dynv6): السجل بيتمسح لو المنطقة قعدت بدون تحديث،
+// فبنجددها كل 10 دقايق. التوكن بييجي من متغير بيئة (مش في الكود).
+// ---------------------------------------------------------------------------
+const DDNS_HOST = process.env.DDNS_HOSTNAME || '';
+const DDNS_TOKEN = process.env.DDNS_TOKEN || '';
+const DDNS_IP = process.env.DDNS_IPV4 || '';
+async function refreshDdns() {
+  if (!DDNS_HOST || !DDNS_TOKEN) return;
+  try {
+    const u = 'https://dynv6.com/api/update?hostname=' + encodeURIComponent(DDNS_HOST) +
+      '&token=' + encodeURIComponent(DDNS_TOKEN) + (DDNS_IP ? '&ipv4=' + encodeURIComponent(DDNS_IP) : '');
+    const r = await fetch(u, { signal: AbortSignal.timeout(20000) });
+    console.log('DDNS ' + new Date().toISOString() + ' ' + DDNS_HOST + ' ' + r.status + ' ' + (await r.text()).slice(0, 80));
+  } catch (e) {
+    console.log('DDNS error ' + new Date().toISOString() + ' ' + (e && e.message));
+  }
+}
+if (DDNS_HOST && DDNS_TOKEN) {
+  refreshDdns();
+  setInterval(refreshDdns, 10 * 60 * 1000);
+}
