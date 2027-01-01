@@ -377,6 +377,17 @@ function exportSheet_(token, from, to, format) {
 }
 
 function exportXlsx(token, from, to) { return exportSheet_(token, from, to, 'xlsx'); }
+
+function exportCsv(token, from, to) {
+  requireAdmin_(token);
+  var rows = detailedRows_(from, to);
+  var esc = function (v) { var s = String(v == null ? '' : v); return '"' + s.replace(/"/g, '""') + '"'; };
+  var lines = [DETAIL_HEAD.map(esc).join(',')];
+  for (var i = 0; i < rows.length; i++) lines.push(rows[i].map(esc).join(','));
+  var csv = '\ufeff' + lines.join('\r\n');
+  return { ok: true, name: 'attendance-detail-' + from + '_' + to + '.csv', mime: 'text/csv;charset=utf-8',
+    b64: Utilities.base64Encode(csv, Utilities.Charset.UTF_8) };
+}
 function exportPdf(token, from, to) { return exportSheet_(token, from, to, 'pdf'); }
 
 /* ---------------- photos ---------------- */
