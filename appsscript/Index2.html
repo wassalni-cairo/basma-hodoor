@@ -1,0 +1,463 @@
+<!DOCTYPE html>
+<html dir="rtl" lang="ar">
+<head>
+<base target="_top">
+<meta charset="utf-8">
+<style>
+  :root{--brand:#0d7c6a;--brand-soft:#e6f2ef;--bg:#f2f4f6;--ink:#111827;--muted:#6b7280;--ok:#15803d;--bad:#b91c1c;--warn:#b45309;--line:#e5e7eb}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;font-size:15px}
+  .wrap{max-width:520px;margin:0 auto;padding:12px 12px 90px}
+  .top{position:sticky;top:0;z-index:5;background:#fff;border-bottom:1px solid var(--line);padding:10px 14px;display:flex;align-items:center;gap:10px}
+  .top h1{font-size:16px;margin:0}
+  .top small{display:block;color:var(--muted);font-size:12px;font-weight:400}
+  .card{background:#fff;border-radius:16px;padding:14px;margin-bottom:12px;box-shadow:0 1px 3px rgba(0,0,0,.06)}
+  .card h2{font-size:15px;margin:0 0 10px}
+  .btn{display:block;width:100%;border:0;border-radius:12px;background:var(--brand);color:#fff;padding:13px;font-size:15px;font-weight:700;margin-top:8px;cursor:pointer}
+  .btn.ghost{background:#fff;color:var(--brand);border:1px solid var(--brand)}
+  .btn.soft{background:var(--brand-soft);color:var(--brand)}
+  .btn.sm{padding:8px 10px;font-size:13px;width:auto;display:inline-block;margin:0 0 0 6px}
+  .btn:disabled{opacity:.5}
+  .field{margin-bottom:10px}
+  .field label{display:block;font-size:13px;color:var(--muted);margin-bottom:4px}
+  input,select,textarea{width:100%;padding:11px;border:1px solid var(--line);border-radius:10px;font-size:15px;font-family:inherit;background:#fff}
+  .row{display:flex;gap:8px}
+  .row>*{flex:1}
+  .item{display:flex;align-items:center;gap:10px;padding:11px;border:1px solid var(--line);border-radius:12px;margin-bottom:8px;background:#fff;cursor:pointer}
+  .item .t{font-weight:600;font-size:14px}
+  .item .d{color:var(--muted);font-size:12px}
+  .badge{font-size:11px;padding:3px 8px;border-radius:999px;background:#f3f4f6;color:#374151}
+  .badge.ok{background:#dcfce7;color:var(--ok)} .badge.bad{background:#fee2e2;color:var(--bad)} .badge.warn{background:#fef3c7;color:var(--warn)}
+  .banner{border-radius:12px;padding:11px 12px;font-size:13.5px;margin:10px 0}
+  .banner.ok{background:#ecfdf5;color:#065f46} .banner.bad{background:#fef2f2;color:#991b1b}
+  .banner.warn{background:#fffbeb;color:#92400e} .banner.info{background:#eff6ff;color:#1e40af}
+  .cam{position:relative;border-radius:14px;overflow:hidden;background:#0f172a;aspect-ratio:1/1}
+  .cam video,.cam img{width:100%;height:100%;object-fit:cover}
+  .frame{position:absolute;inset:14%;border:2px dashed rgba(255,255,255,.6);border-radius:50%}
+  .hint{position:absolute;bottom:8px;right:0;left:0;text-align:center;color:#fff;font-size:12px}
+  table{width:100%;border-collapse:collapse;font-size:12.5px}
+  th,td{padding:7px 6px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+  th{background:#f9fafb;font-weight:700}
+  .scroll{overflow:auto}
+  .tabs{display:flex;gap:6px;overflow:auto;padding:8px 4px}
+  .tab{padding:8px 12px;border-radius:999px;background:#fff;border:1px solid var(--line);font-size:13px;white-space:nowrap;cursor:pointer}
+  .tab.on{background:var(--brand);color:#fff;border-color:var(--brand)}
+  .mono{font-variant-numeric:tabular-nums}
+  .muted{color:var(--muted);font-size:12.5px}
+  .spin{width:18px;height:18px;border:2px solid #fff;border-top-color:transparent;border-radius:50%;display:inline-block;animation:sp .8s linear infinite;vertical-align:-3px}
+  @keyframes sp{to{transform:rotate(360deg)}}
+  .nav{position:fixed;bottom:0;right:0;left:0;background:#fff;border-top:1px solid var(--line);display:flex}
+  .nav button{flex:1;background:none;border:0;padding:12px 4px;font-size:12px;color:var(--muted)}
+  .nav button.on{color:var(--brand);font-weight:700}
+  .sec{color:#fff;padding:8px 12px;border-radius:10px;font-weight:700;font-size:13.5px;margin:10px 0 6px}
+</style>
+</head>
+<body>
+<div class="top">
+  <div style="flex:1"><h1>بصمة الحضور<small id="who">تسجيل حضور بالمكان والصورة</small></h1></div>
+  <span class="badge" id="pill">جاهز</span>
+</div>
+<div class="wrap" id="app">
+  <div class="card" style="text-align:center"><h2>بيتم التحميل…</h2><p class="muted">لحظة واحدة</p></div>
+</div>
+<div class="nav">
+  <button id="navHome" class="on" onclick="go('home')">الحضور</button>
+  <button id="navShift" onclick="go('shift')">الشيفت</button>
+  <button id="navAdmin" onclick="go('admin')">الإدارة</button>
+</div>
+
+<script>
+var S = { boot:null, emp:null, pin:null, place:null, pos:null, posAt:0, selfie:null, workTask:'', workNote:'', busy:false,
+  view:'home', adminToken:null, adminTab:'daily', admin:null, logDate:null, dailyDate:null, camStream:null, shift:null, shiftTimer:null };
+
+function $(s){return document.querySelector(s)}
+function esc(v){return String(v==null?'':v).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
+function pill(t,cls){var p=$('#pill'); if(p){p.textContent=t; p.className='badge '+(cls||'')}}
+function todayISO(){var d=new Date(); return d.getFullYear()+'-'+('0'+(d.getMonth()+1)).slice(-2)+'-'+('0'+d.getDate()).slice(-2)}
+function fmtT(ts){return String(ts||'').slice(11,16)||String(ts||'')}
+function hav(a,b,c,d){var R=6371000,t=function(x){return x*Math.PI/180};var dLa=t(c-a),dLo=t(d-b);
+  var x=Math.pow(Math.sin(dLa/2),2)+Math.cos(t(a))*Math.cos(t(c))*Math.pow(Math.sin(dLo/2),2);return 2*R*Math.asin(Math.min(1,Math.sqrt(x)))}
+function fmtDist(m){return m==null?'—':(m>=1000?(m/1000).toFixed(m>=10000?0:1)+' كم':m+' متر')}
+function call(fn){var args=[].slice.call(arguments,1);return new Promise(function(res,rej){google.script.run.withSuccessHandler(res).withFailureHandler(function(e){rej(new Error(e&&e.message?e.message:'خطأ'))})[fn].apply(null,args)})}
+
+/* ---------- boot ---------- */
+call('bootstrap').then(function(b){
+  S.boot=b;
+  var saved=localStorage.getItem('basma_emp');
+  S.emp=b.employees.filter(function(e){return e.id===saved})[0]||null;
+  if(S.emp) S.pin=localStorage.getItem('basma_pin_'+S.emp.id)||null;
+  S.adminToken=localStorage.getItem('basma_admin_token')||null;
+  render();
+}).catch(function(e){
+  $('#app').innerHTML='<div class="card"><h2>مشكلة في التحميل</h2><p class="muted">'+esc(e.message)+'</p><button class="btn" onclick="location.reload()">إعادة المحاولة</button></div>';
+});
+
+function go(v){S.view=v;document.querySelectorAll('.nav button').forEach(function(b){b.classList.remove('on')});
+  $('#nav'+v.charAt(0).toUpperCase()+v.slice(1)).classList.add('on'); render()}
+
+/* ---------- employee ---------- */
+function pickEmp(id){
+  S.emp=S.boot.employees.filter(function(e){return e.id===id})[0];
+  localStorage.setItem('basma_emp',id);
+  S.pin=localStorage.getItem('basma_pin_'+id)||null;
+  render();
+}
+function setPin(){
+  var v=($('#pinInp').value||'').trim();
+  if(!v)return;
+  if(String(v)!==String(S.emp.code)){ $('#pinMsg').innerHTML='<div class="banner bad">الكود غلط</div>'; return; }
+  S.pin=v; localStorage.setItem('basma_pin_'+S.emp.id,v); render();
+}
+
+/* ---------- places ---------- */
+function openPlaces(){
+  var govs=[]; S.boot.places.forEach(function(p){if(govs.indexOf(p.gov)<0)govs.push(p.gov)}); govs.sort();
+  var html='<div class="card"><h2>اختار المكان</h2>'+
+    '<div class="field"><input id="q" placeholder="دوّر بالاسم…" oninput="listPlaces()"></div>'+
+    '<div class="field"><select id="g" onchange="listPlaces()"><option value="">كل المحافظات ('+govs.length+')</option>'+
+    govs.map(function(g){return '<option value="'+esc(g)+'">'+esc(g)+'</option>'}).join('')+'</select></div>'+
+    '<div id="plist" style="max-height:52vh;overflow:auto"></div></div>';
+  $('#app').innerHTML=html; listPlaces();
+}
+function listPlaces(){
+  var q=($('#q').value||'').trim(), g=$('#g').value||'';
+  var list=S.boot.places.filter(function(p){return (!q||p.name.indexOf(q)>=0)&&(!g||p.gov===g)}).slice(0,60);
+  $('#plist').innerHTML=list.map(function(p){
+    return '<div class="item" onclick="choosePlace(\''+p.id+'\')"><span>🏛️</span><div><div class="t">'+esc(p.name)+'</div>'+
+      '<div class="d">'+esc(p.kind)+' · '+esc(p.gov)+' · نطاق '+p.radius+' م</div></div></div>';
+  }).join('')||'<div class="muted">مفيش نتايج</div>';
+}
+function choosePlace(id){S.place=S.boot.places.filter(function(p){return p.id===id})[0]; render()}
+
+/* ---------- location ---------- */
+function getPos(){
+  return new Promise(function(res,rej){
+    if(!navigator.geolocation)return rej(new Error('المتصفح مش بيدعم تحديد الموقع'));
+    navigator.geolocation.getCurrentPosition(function(p){res({lat:p.coords.latitude,lng:p.coords.longitude,accuracy:p.coords.accuracy})},
+      function(e){rej(new Error(e.code===1?'لازم تسمح بالوصول للوكيشن من إعدادات المتصفح':'اللوكيشن مش متاح دلوقتي — جرّب في مكان مفتوح'))},
+      {enableHighAccuracy:true,timeout:25000,maximumAge:0});
+  });
+}
+function refreshPos(){
+  pill('بنجيب موقعك…');
+  getPos().then(function(p){S.pos=p;S.posAt=Date.now();pill('جاهز');render()}).catch(function(e){pill('خطأ');$('#posMsg').innerHTML='<div class="banner bad">'+esc(e.message)+'</div>'});
+}
+function nearest(){
+  if(!S.pos)return null; var best=null;
+  S.boot.places.forEach(function(p){var d=Math.round(hav(S.pos.lat,S.pos.lng,p.lat,p.lng)); if(!best||d<best.d)best={p:p,d:d}});
+  return best;
+}
+
+/* ---------- camera ---------- */
+function startCam(){
+  if(S.camStream)return;
+  navigator.mediaDevices.getUserMedia({video:{facingMode:'user'},audio:false}).then(function(st){
+    S.camStream=st; var v=$('#cam'); if(v){v.srcObject=st;}
+  }).catch(function(){});
+}
+function stopCam(){ if(S.camStream){S.camStream.getTracks().forEach(function(t){t.stop()});S.camStream=null} }
+function snap(){
+  var v=$('#cam'); if(!v||!v.videoWidth)return null;
+  var size=900,c=document.createElement('canvas'); c.width=size;c.height=size;
+  var ctx=c.getContext('2d'), s=Math.min(v.videoWidth,v.videoHeight);
+  ctx.drawImage(v,(v.videoWidth-s)/2,(v.videoHeight-s)/2,s,s,0,0,size,size);
+  return c.toDataURL('image/jpeg',0.72);
+}
+function takePhoto(){
+  var d=snap();
+  if(!d){photoErr('الكاميرا مش جاهزة — استنى لحظة أو استخدم زرار كاميرا الموبايل');return}
+  S.selfie=d; S.camSrc='live'; stopCam(); render();
+}
+function openPicker(){
+  var el=document.getElementById('pickCam'); if(!el){photoErr('المتصفح مش بيدعم اختيار الصور');return}
+  el.click();
+}
+function uploadPhoto(input){
+  var f=input.files&&input.files[0]; if(!f)return;
+  var fr=new FileReader();
+  fr.onload=function(){
+    var img=new Image();
+    img.onload=function(){
+      var size=900,c=document.createElement('canvas');c.width=size;c.height=size;
+      var ctx=c.getContext('2d'),s=Math.min(img.width,img.height);
+      ctx.drawImage(img,(img.width-s)/2,(img.height-s)/2,s,s,0,0,size,size);
+      S.selfie=c.toDataURL('image/jpeg',0.72); S.camSrc='capture'; stopCam(); render();
+    };
+    img.onerror=function(){photoErr('الصيغة دي مش مدعومة — جرّب صورة JPG أو خد سيلفي من الكاميرا')};
+    img.src=fr.result;
+  };
+  fr.onerror=function(){photoErr('تعذر قراءة الصورة')};
+  fr.readAsDataURL(f);
+}
+function photoErr(m){var b=$('#photoMsg'); if(b)b.innerHTML='<div class="banner bad"><b>الصورة مش اتقبلت.</b><br>'+esc(m)+'</div>'; else alert(m); input&&(input.value='')}
+
+/* ---------- check-in ---------- */
+function pickTask(name){ S.workTask=(S.workTask===name)?'':name; var el=$('#workNote'); if(el)S.workNote=el.value; render() }
+function submitCheckin(){
+  var wn=$('#workNote'); if(wn)S.workNote=wn.value;
+  if(!S.place){msg('warn','اختار المكان الأول','اضغط «اختار المكان» واختار القسم أو المحكمة اللي انت فيها.');openPlaces();return}
+  if(!S.pos){msg('warn','محتاجين موقعك','اضغط «حدد موقعي دلوقتي» واسمح للمتصفح بالوصول للوكيشن.');refreshPos();return}
+  var d=Math.round(hav(S.pos.lat,S.pos.lng,S.place.lat,S.place.lng));
+  if(d>S.place.radius){msg('bad','مش هينفع نسجل — انت برّه نطاق '+S.place.name,'المسافة '+fmtDist(d)+' والنطاق المسموح '+S.place.radius+' متر.');return}
+  if(!S.selfie||!(S.camSrc==='live'||S.camSrc==='capture')){msg('warn','ناقص سيلفي من الكاميرا','اضغط «التقط» أو «كاميرا الموبايل» — الرفع من المعرض مش مسموح.');return}
+  S.busy=true; pill('بنسجل…'); render();
+  call('checkin',{employee_id:S.emp.id,pin:S.pin,place_id:S.place.id,lat:S.pos.lat,lng:S.pos.lng,accuracy:S.pos.accuracy,
+    selfie:S.selfie,work_task:S.workTask,work_note:S.workNote,camera:true})
+  .then(function(r){
+    S.busy=false; S.selfie=null; S.camSrc=null; S.workNote=''; S.workTask='';
+    pill(r.ok?'تم التسجيل':'مرفوض',r.ok?'ok':'bad');
+    S.result=r; render();
+  }).catch(function(e){S.busy=false;pill('خطأ','bad');msg('bad','مش قدرنا نسجل',e.message)});
+}
+function msg(cls,title,body){var b=$('#msgBox'); if(b)b.innerHTML='<div class="banner '+cls+'"><b>'+esc(title)+'</b><br>'+esc(body||'')+'</div>'}
+
+/* ---------- shift ---------- */
+function startShift(){
+  getPos().then(function(p){
+    return call('startShift',{employee_id:S.emp.id,pin:S.pin,lat:p.lat,lng:p.lng});
+  }).then(function(r){
+    if(!r.ok)throw new Error(r.error||'مش قدرنا نبدأ الشيفت');
+    S.shift={id:r.shift_id,minutes:r.ping_minutes,start:Date.now()};
+    schedulePings(r.ping_minutes); render();
+  }).catch(function(e){msg('bad','مش قدرنا نبدأ الشيفت',e.message)});
+}
+function schedulePings(minutes){
+  if(S.pingTimer)clearInterval(S.pingTimer);
+  S.pingTimer=setInterval(function(){pingNow(true)},Math.max(1,Number(minutes)||5)*60000);
+}
+function pingNow(silent){
+  if(!S.shift)return;
+  getPos().then(function(p){ return call('ping',{shift_id:S.shift.id,lat:p.lat,lng:p.lng,accuracy:p.accuracy}) })
+  .then(function(r){ if(!silent&&!r.ok)msg('warn','التتبع',r.error||''); else if(!silent)msg('ok','تم إرسال الموقع','') })
+  .catch(function(e){ if(!silent)msg('bad','خطأ',e.message) });
+}
+function endShift(){
+  if(!S.shift)return;
+  call('endShift',{shift_id:S.shift.id}).then(function(){ if(S.pingTimer)clearInterval(S.pingTimer); S.pingTimer=null; S.shift=null; render(); });
+}
+
+/* ---------- admin ---------- */
+function adminLogin(){
+  var pw=($('#pw').value||'');
+  call('adminLogin',pw).then(function(r){
+    if(!r.ok){$('#pwMsg').innerHTML='<div class="banner bad">'+esc(r.error)+'</div>';return}
+    S.adminToken=r.token; localStorage.setItem('basma_admin_token',r.token);
+    return loadAdmin();
+  }).catch(function(e){$('#pwMsg').innerHTML='<div class="banner bad">'+esc(e.message)+'</div>'});
+}
+function loadAdmin(){
+  return call('adminData',S.adminToken).then(function(d){S.admin=d;S.view='admin';render()})
+    .catch(function(e){localStorage.removeItem('basma_admin_token');S.adminToken=null;render()});
+}
+function setTab(t){S.adminTab=t; render(); if(t==='log')loadLog(); if(t==='daily')loadDaily(); if(t==='detail')loadDetail()}
+function loadLog(){
+  var d=S.logDate||todayISO();
+  call('attendanceLog',S.adminToken,d).then(function(rows){S.log=rows;render()}).catch(function(e){alert(e.message)});
+}
+function loadDaily(){
+  var d=S.dailyDate||todayISO();
+  call('dailyReport',S.adminToken,d).then(function(r){S.daily=r;render()}).catch(function(e){alert(e.message)});
+}
+function loadDetail(){
+  var from=($('#dFrom')||{}).value||todayISO(), to=($('#dTo')||{}).value||from;
+  call('detailedReport',S.adminToken,from,to).then(function(r){S.detail=r;render()}).catch(function(e){alert(e.message)});
+}
+function dl(kind){
+  var from=($('#dFrom')||{}).value||todayISO(), to=($('#dTo')||{}).value||from;
+  pill('بنجهز الملف…');
+  var fn=kind==='pdf'?'exportPdf':(kind==='csv'?'exportCsv':'exportXlsx');
+  call(fn,S.adminToken,from,to).then(function(r){
+    var bin=atob(r.b64), arr=new Uint8Array(bin.length);
+    for(var i=0;i<bin.length;i++)arr[i]=bin.charCodeAt(i);
+    var blob=new Blob([arr],{type:r.mime});
+    var a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=r.name; a.click();
+    pill('جاهز','ok');
+  }).catch(function(e){pill('خطأ','bad');alert(e.message)});
+}
+function addPlace(){
+  var p={id:'',name:$('#pName').value,gov:$('#pGov').value,kind:$('#pKind').value,lat:Number($('#pLat').value),lng:Number($('#pLng').value),radius:Number($('#pRad').value)||500};
+  if(!p.name||!isFinite(p.lat)||!isFinite(p.lng)){alert('اكمل بيانات المكان');return}
+  call('savePlace',S.adminToken,p).then(function(){loadAdmin()}).catch(function(e){alert(e.message)});
+}
+function useMyPos(){
+  getPos().then(function(p){$('#pLat').value=p.lat;$('#pLng').value=p.lng}).catch(function(e){alert(e.message)});
+}
+function addTask(){
+  var n=$('#newTask').value; if(!n)return;
+  call('saveTask',S.adminToken,'add',{name:n}).then(function(){loadAdmin()}).catch(function(e){alert(e.message)});
+}
+function delTask(id){ call('saveTask',S.adminToken,'delete',{id:id}).then(function(){loadAdmin()}).catch(function(e){alert(e.message)}) }
+function saveSettings(){
+  call('saveSettings',S.adminToken,{ping_minutes:$('#setPing').value,loc_start:$('#setStart').value,loc_end:$('#setEnd').value,radius_default:$('#setRad').value})
+    .then(function(){alert('تم الحفظ');loadAdmin()}).catch(function(e){alert(e.message)});
+}
+function editNote(id){
+  var t=prompt('نوع العمل (اختياري)'); if(t===null)return;
+  var n=prompt('الأعمال المكلف بها (اختياري)'); if(n===null)return;
+  call('editWorkNote',S.adminToken,id,t,n).then(function(){loadLog()}).catch(function(e){alert(e.message)});
+}
+
+/* ---------- render ---------- */
+function render(){
+  if(S.view==='admin')return renderAdmin();
+  if(S.view==='shift')return renderShift();
+  return renderHome();
+}
+function renderHome(){
+  if(!S.emp){
+    $('#app').innerHTML='<div class="card"><h2>مين انت؟</h2><p class="muted">اختار اسمك مرة واحدة وهيفضل محفوظ.</p>'+
+      S.boot.employees.map(function(e){return '<div class="item" onclick="pickEmp(\''+e.id+'\')"><span>👤</span><div><div class="t">'+esc(e.name)+'</div><div class="d">كود '+esc(e.code)+' · '+esc(e.sector)+'</div></div></div>'}).join('')+'</div>';
+    return;
+  }
+  if(!S.pin){
+    $('#app').innerHTML='<div class="card"><h2>كود الدخول</h2><p class="muted">'+esc(S.emp.name)+' — اكتب كود الموظف زي ما هو في تقرير الحضور.</p>'+
+      '<div class="field"><input id="pinInp" type="tel" inputmode="numeric" maxlength="6"></div>'+
+      '<button class="btn" onclick="setPin()">دخول</button><div id="pinMsg"></div></div>';
+    return;
+  }
+  if(S.result){
+    var r=S.result;
+    $('#app').innerHTML='<div class="card" style="text-align:center">'+
+      '<div style="font-size:40px">'+(r.ok?'✅':'⛔')+'</div><h2 style="margin:6px 0">'+(r.ok?'تم تسجيل الحضور':'مرفوض')+'</h2>'+
+      '<p class="muted">'+esc(r.ts)+' · '+esc(r.place||'')+'</p>'+
+      '<div class="muted" style="margin-top:8px">المسافة: '+r.distance+' متر (النطاق '+r.radius+' م)</div>'+
+      (r.note?'<div class="banner warn" style="text-align:right">'+esc(r.note)+'</div>':'')+
+      '<button class="btn ghost" onclick="S.result=null;render()">تسجيل تاني</button></div>';
+    return;
+  }
+  var dist=S.pos&&S.place?Math.round(hav(S.pos.lat,S.pos.lng,S.place.lat,S.place.lng)):null;
+  var inside=dist!=null&&S.place?dist<=S.place.radius:null;
+  var near=nearest();
+  $('#app').innerHTML=
+  '<div class="card"><div style="display:flex;align-items:center;gap:10px"><div style="flex:1"><h2 style="margin:0">أهلاً '+esc(S.emp.name)+'</h2>'+
+    '<p class="muted">'+esc(S.emp.sector)+' · كود '+esc(S.emp.code)+'</p></div>'+
+    '<button class="btn sm ghost" onclick="localStorage.removeItem(\'basma_emp\');S.emp=null;S.pin=null;render()">تغيير</button></div></div>'+
+
+  '<div class="card"><h2>١) اختار المكان اللي انت فيه</h2>'+
+    (S.place?'<div class="item" style="cursor:default"><span>🏛️</span><div><div class="t">'+esc(S.place.name)+'</div><div class="d">'+esc(S.place.gov)+' · نطاق '+S.place.radius+' متر</div></div></div>'+
+      '<button class="btn ghost" onclick="openPlaces()">تغيير</button>'
+      :'<button class="btn soft" onclick="openPlaces()">اختار من '+S.boot.places.length+' مكان</button>')+'</div>'+
+
+  '<div class="card"><h2>٢) حدد موقعك</h2>'+
+    (S.pos?'<div class="muted">دقة اللوكيشن: ±'+Math.round(S.pos.accuracy)+' متر</div>'+
+      (near?'<div class="muted" style="margin-top:4px">أقرب مكان ليك: '+esc(near.p.name)+' — '+fmtDist(near.d)+'</div>':'')+
+      (dist!=null?'<div style="margin-top:8px"><span class="badge '+(inside?'ok':'bad')+'">'+(inside?'✔ جوه نطاق '+esc(S.place.name)+' ('+fmtDist(dist)+')':'✕ برّه النطاق — '+fmtDist(dist)+'، لازم تكون داخل '+S.place.radius+' متر')+'</span></div>':'')+
+      '<button class="btn ghost" onclick="refreshPos()">🔄 تحديث الموقع</button>'
+      :'<p class="muted">هنجيب موقعك من المتصفح ونقيس المسافة للمكان.</p><button class="btn" onclick="refreshPos()">📍 حدد موقعي دلوقتي</button>')+
+    '<div id="posMsg"></div></div>'+
+
+  '<div class="card"><h2>٣) خد سيلفي</h2><div id="photoMsg"></div>'+
+    (S.selfie?'<div class="cam"><img src="'+S.selfie+'"></div><button class="btn ghost" onclick="S.selfie=null;S.camSrc=null;render()">صورة تانية</button>'
+      :'<div class="cam"><video id="cam" autoplay playsinline muted></video><div class="frame"></div><div class="hint">خلّي وشك جوه الدايرة</div></div>'+
+       '<div class="row" style="margin-top:10px"><button class="btn" onclick="startCam()">▶ شغّل الكاميرا</button><button class="btn ghost" onclick="takePhoto()">📸 التقط</button></div>'+
+       '<button class="btn ghost" style="margin-top:8px" onclick="openPicker()">📷 كاميرا الموبايل</button>'+
+       '<input id="pickCam" type="file" accept="image/*" capture="user" style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0" onchange="uploadPhoto(this)">'+
+       '<p class="muted" style="margin-top:8px">الصورة لازم تتاخد من كاميرا الموبايل — مفيش رفع من المعرض.</p>')+'</div>'+
+
+  '<div class="card"><h2>٤) الأعمال المكلف بها (اختياري)</h2>'+
+    '<div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px">'+
+      S.boot.tasks.map(function(t){return '<button class="tab '+(S.workTask===t.name?'on':'')+'" onclick="pickTask(\''+esc(t.name).replace(/'/g,"\\'")+'\')">'+esc(t.name)+'</button>'}).join('')+'</div>'+
+    '<div class="field"><textarea id="workNote" rows="2" placeholder="مثال: مراجعة قضية 1234 — محكمة جنوب القاهرة" oninput="S.workNote=this.value">'+esc(S.workNote||'')+'</textarea></div></div>'+
+
+  '<button class="btn" onclick="submitCheckin()" '+(S.busy?'disabled':'')+'>'+(S.busy?'جاري التسجيل…':'سجّل الحضور')+'</button>'+
+  '<div id="msgBox"></div>'+
+  '<p class="muted" style="text-align:center;margin-top:8px">التسجيل بيتم لو انت جوه النطاق والصورة من الكاميرا.</p>';
+  if(!S.selfie)setTimeout(startCam,150);
+}
+function renderShift(){
+  if(!S.emp||!S.pin){S.view='home';return renderHome()}
+  var mins=(S.boot.settings.ping_minutes||5);
+  $('#app').innerHTML='<div class="card"><h2>الشيفت والتتبع</h2>'+
+    (S.shift?'<div class="banner ok">الشيفت شغال — الموقع بيتبعت كل '+mins+' دقيقة</div>'+
+      '<button class="btn ghost" onclick="pingNow(false)">📍 ابعت موقعي دلوقتي</button>'+
+      '<button class="btn" style="background:var(--bad)" onclick="endShift()">أنهِ الشيفت ووقّف التتبع</button>'
+      :'<div class="banner info">نافذة التتبع: من '+esc(S.boot.settings.loc_start)+' لـ '+esc(S.boot.settings.loc_end)+' بتوقيت القاهرة. الإرسال كل '+mins+' دقايق، وبيقف أول ما تنهي الشيفت.</div>'+
+       '<button class="btn" onclick="startShift()">▶ ابدأ الشيفت</button>')+
+    '<div id="msgBox"></div></div>';
+}
+function renderAdmin(){
+  if(!S.adminToken){
+    $('#app').innerHTML='<div class="card"><h2>لوحة الإدارة</h2><div class="field"><label>كلمة السر</label><input id="pw" type="password"></div>'+
+      '<button class="btn" onclick="adminLogin()">دخول</button><div id="pwMsg"></div></div>';
+    return;
+  }
+  if(!S.admin){ loadAdmin(); return; }
+  var tabs=[['daily','الحضور اليومي'],['detail','تقرير تفصيلي'],['log','السجل'],['places','الأماكن'],['staff','الموظفين'],['set','الإعدادات']];
+  var body='';
+  if(S.adminTab==='daily')body=tabDaily();
+  else if(S.adminTab==='detail')body=tabDetail();
+  else if(S.adminTab==='log')body=tabLog();
+  else if(S.adminTab==='places')body=tabPlaces();
+  else if(S.adminTab==='staff')body=tabStaff();
+  else body=tabSet();
+  $('#app').innerHTML='<div class="tabs">'+tabs.map(function(t){return '<button class="tab '+(S.adminTab===t[0]?'on':'')+'" onclick="setTab(\''+t[0]+'\')">'+t[1]+'</button>'}).join('')+'</div>'+body+
+    '<div class="card"><a class="btn soft" style="text-align:center;display:block;text-decoration:none" href="'+esc(S.admin.sheet_url)+'" target="_blank">فتح الشيت</a>'+
+    '<button class="btn ghost" onclick="localStorage.removeItem(\'basma_admin_token\');S.adminToken=null;S.admin=null;render()">خروج</button></div>';
+}
+function tabDaily(){
+  if(!S.daily)return '<div class="card">جاري التحميل…</div>';
+  var d=S.daily;
+  return '<div class="card"><div class="row"><div class="field" style="margin:0"><label>التاريخ</label><input type="date" value="'+esc(S.dailyDate||todayISO())+'" onchange="S.dailyDate=this.value;loadDaily()"></div></div>'+
+    '<h2 style="margin-top:10px">'+esc(d.title)+'</h2></div>'+
+    d.sectors.map(function(s){
+      return '<div class="card" style="padding:0;overflow:hidden"><div class="sec" style="background:'+s.color+';margin:0;border-radius:0">'+esc(s.name)+' ('+s.rows.length+')</div>'+
+        '<div class="scroll"><table><thead><tr><th>م</th><th>الكود</th><th>الموظف</th><th>المحافظة</th><th>حالة اليوم</th></tr></thead><tbody>'+
+        s.rows.map(function(r){return '<tr><td>'+r.idx+'</td><td class="mono">'+esc(r.code)+'</td><td>'+esc(r.name)+'</td><td>'+esc(r.gov)+'</td><td>'+esc(r.status)+(r.note?'<div class="muted">'+esc(r.note)+'</div>':'')+'</td></tr>'}).join('')+
+        '</tbody></table></div></div>';
+    }).join('');
+}
+function tabDetail(){
+  var html='<div class="card"><div class="row"><div class="field"><label>من</label><input id="dFrom" type="date" value="'+todayISO()+'"></div>'+
+    '<div class="field"><label>إلى</label><input id="dTo" type="date" value="'+todayISO()+'"></div></div>'+
+    '<button class="btn" onclick="loadDetail()">اعرض</button><div class="row" style="margin-top:8px">'+
+    '<button class="btn soft" onclick="dl(\'xlsx\')">⬇ Excel</button><button class="btn soft" onclick="dl(\'csv\')">⬇ CSV</button><button class="btn soft" onclick="dl(\'pdf\')">⬇ PDF</button></div></div>';
+  if(S.detail&&S.detail.rows){
+    html+='<div class="card scroll"><table><thead><tr>'+S.detail.head.map(function(h){return '<th>'+esc(h)+'</th>'}).join('')+'</tr></thead><tbody>'+
+      S.detail.rows.map(function(r){return '<tr>'+r.map(function(c){return '<td>'+esc(c)+'</td>'}).join('')+'</tr>'}).join('')+'</tbody></table>'+
+      '<p class="muted">'+S.detail.count+' صف</p></div>';
+  }
+  return html;
+}
+function tabLog(){
+  var rows=S.log||[];
+  return '<div class="card"><div class="row"><div class="field" style="margin:0"><label>اليوم</label><input type="date" value="'+esc(S.logDate||todayISO())+'" onchange="S.logDate=this.value;loadLog()"></div>'+
+    '<button class="btn ghost" style="max-width:100px" onclick="loadLog()">تحديث</button></div></div>'+
+    '<div class="card scroll"><table><thead><tr><th>الوقت</th><th>الموظف</th><th>المكان</th><th>الحالة</th><th>الأعمال</th><th></th></tr></thead><tbody>'+
+    rows.map(function(r){return '<tr><td class="mono">'+esc(fmtT(r.ts))+'</td><td>'+esc(r.name)+'<div class="muted">'+esc(r.code)+'</div></td>'+
+      '<td>'+esc(r.place)+'<div class="muted">'+esc(r.distance)+' م</div></td><td>'+esc(r.status)+'</td>'+
+      '<td>'+esc(r.work_task||'')+(r.work_note?'<div class="muted">'+esc(r.work_note)+'</div>':'')+'</td>'+
+      '<td><button class="btn sm ghost" onclick="editNote(\''+r.id+'\')">تعديل</button></td></tr>'}).join('')||'<tr><td colspan="6" class="muted">مفيش سجلات</td></tr>'+
+    '</tbody></table></div>';
+}
+function tabPlaces(){
+  var ps=S.admin.places.slice(0,200);
+  return '<div class="card"><h2>مكان جديد</h2>'+
+    '<div class="field"><input id="pName" placeholder="اسم المكان"></div>'+
+    '<div class="row"><div class="field"><input id="pGov" placeholder="المحافظة"></div><div class="field"><select id="pKind"><option>قسم شرطة</option><option>محكمة</option></select></div></div>'+
+    '<div class="row"><div class="field"><input id="pLat" placeholder="lat"></div><div class="field"><input id="pLng" placeholder="lng"></div></div>'+
+    '<div class="field"><input id="pRad" type="number" value="500" placeholder="نطاق (متر)"></div>'+
+    '<button class="btn ghost" onclick="useMyPos()">📍 استخدم موقعي الحالي</button>'+
+    '<button class="btn" onclick="addPlace()">حفظ المكان</button></div>'+
+    '<div class="card"><h2>الأماكن ('+S.admin.places.length+')</h2><div class="scroll" style="max-height:55vh"><table><thead><tr><th>الاسم</th><th>المحافظة</th><th>النوع</th><th>النطاق</th></tr></thead><tbody>'+
+    ps.map(function(p){return '<tr><td>'+esc(p.name)+'</td><td>'+esc(p.gov)+'</td><td>'+esc(p.kind)+'</td><td>'+esc(p.radius)+'</td></tr>'}).join('')+'</tbody></table></div></div>';
+}
+function tabStaff(){
+  return '<div class="card"><h2>الموظفين ('+S.admin.employees.length+')</h2><div class="scroll" style="max-height:60vh"><table><thead><tr><th>الكود</th><th>الاسم</th><th>القطاع</th><th>المحافظة</th></tr></thead><tbody>'+
+    S.admin.employees.map(function(e){return '<tr><td class="mono">'+esc(e.code)+'</td><td>'+esc(e.name)+'</td><td>'+esc(e.sector)+'</td><td>'+esc(e.gov)+'</td></tr>'}).join('')+'</tbody></table></div></div>';
+}
+function tabSet(){
+  var s=S.admin.settings;
+  return '<div class="card"><h2>إعدادات التتبع</h2>'+
+    '<div class="field"><label>كل قد إيه يتبعت الموقع (دقايق)</label><input id="setPing" type="number" value="'+s.ping_minutes+'"></div>'+
+    '<div class="row"><div class="field"><label>بداية النافذة</label><input id="setStart" value="'+esc(s.loc_start)+'"></div>'+
+    '<div class="field"><label>نهاية النافذة</label><input id="setEnd" value="'+esc(s.loc_end)+'"></div></div>'+
+    '<div class="field"><label>النطاق الافتراضي (متر)</label><input id="setRad" type="number" value="'+s.radius_default+'"></div>'+
+    '<button class="btn" onclick="saveSettings()">حفظ</button></div>'+
+    '<div class="card"><h2>أنواع الأعمال</h2>'+
+    S.admin.tasks.filter(function(t){return String(t.active)!=='0'}).map(function(t){return '<div class="item" style="cursor:default"><div style="flex:1"><div class="t">'+esc(t.name)+'</div></div>'+
+      '<button class="btn sm ghost" onclick="delTask(\''+t.id+'\')">حذف</button></div>'}).join('')+
+    '<div class="field" style="margin-top:8px"><input id="newTask" placeholder="نوع عمل جديد"></div><button class="btn soft" onclick="addTask()">+ إضافة</button></div>';
+}
+</script>
+</body>
+</html>
